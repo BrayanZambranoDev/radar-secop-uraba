@@ -1,0 +1,13 @@
+[project]
+name = "radar-secop-uraba"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+[tool.ruff]
+line-length = 100
+src = ["pipeline"]
+
+[tool.ruff.lint]
+# E/W estilo PEP 8, F errores, I orden de imports, N nombres, UP sintaxis moderna,
+# B bugs comunes, SIM simplificaciones, PTH usar pathlib
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "PTH"]

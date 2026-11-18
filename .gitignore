@@ -1,0 +1,7 @@
+datos/
+logs/
+__pycache__/
+*.parquet
+.venv/
+.ruff_cache/
+.env

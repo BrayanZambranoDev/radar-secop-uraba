@@ -1,0 +1,73 @@
+"""Configuración del pipeline: rutas, filtros de la API y log."""
+
+import logging
+import sys
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+BRONZE = RAIZ / "datos" / "bronze"
+SILVER = RAIZ / "datos" / "silver" / "contratos.parquet"
+GOLD = RAIZ / "datos" / "gold"
+LOG = RAIZ / "logs" / "pipeline.log"
+
+URL = "https://www.datos.gov.co/resource/jbjy-vk9h.json"
+TAMANO_PAGINA = 1000
+REINTENTOS = 3
+ESPERA_REINTENTO_S = 10
+TIMEOUT_S = 60
+
+# Urabá. Los municipios con tilde van con like porque con = la API da 503.
+FILTRO_URABA = (
+    "departamento='Antioquia' AND (ciudad like 'Apartad%' OR ciudad='Turbo' "
+    "OR ciudad='Carepa' OR ciudad like 'Chigorod%' OR ciudad like 'Necocl%' "
+    "OR ciudad='Arboletes' OR ciudad like 'San Juan de Urab%' "
+    "OR ciudad like 'San Pedro de Urab%' OR ciudad like 'Mutat%' "
+    "OR ciudad like 'Murind%' OR ciudad like 'Vig%a del Fuerte')"
+)
+
+# Minimización de datos: solo lo que responde preguntas.
+# No se traen cuentas bancarias, direcciones ni datos del representante legal.
+COLUMNAS = [
+    "id_contrato",
+    "nombre_entidad",
+    "nit_entidad",
+    "ciudad",
+    "estado_contrato",
+    "tipo_de_contrato",
+    "modalidad_de_contratacion",
+    "objeto_del_contrato",
+    "fecha_de_firma",
+    "fecha_de_inicio_del_contrato",
+    "fecha_de_fin_del_contrato",
+    "tipodocproveedor",
+    "documento_proveedor",
+    "proveedor_adjudicado",
+    "valor_del_contrato",
+    "valor_pagado",
+    "dias_adicionados",
+    "ultima_actualizacion",
+    "urlproceso",
+]
+COLUMNAS_NUMERO = ["valor_del_contrato", "valor_pagado", "dias_adicionados"]
+COLUMNAS_FECHA = [
+    "fecha_de_firma",
+    "fecha_de_inicio_del_contrato",
+    "fecha_de_fin_del_contrato",
+    "ultima_actualizacion",
+]
+FORMATO_FECHA_API = "%Y-%m-%dT%H:%M:%S%.f"
+
+
+def configurar_log() -> logging.Logger:
+    """Log a consola y a archivo (el archivo se agrega, nunca se borra)."""
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    manejadores: list[logging.Handler] = [logging.FileHandler(LOG, encoding="utf-8")]
+    if sys.stderr is not None:  # con pythonw no hay consola
+        manejadores.append(logging.StreamHandler())
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=manejadores,
+    )
+    return logging.getLogger("secop")
