@@ -57,6 +57,33 @@ COLUMNAS_FECHA = [
 ]
 FORMATO_FECHA_API = "%Y-%m-%dT%H:%M:%S%.f"
 
+# Facturas (dataset ibyt-yi2f). Solo de contratos del PAE.
+URL_FACTURAS = "https://www.datos.gov.co/resource/ibyt-yi2f.json"
+BRONZE_FACTURAS = RAIZ / "datos" / "bronze_facturas"
+SILVER_FACTURAS = RAIZ / "datos" / "silver" / "facturas.parquet"
+PATRON_PAE = r"alimentaci.n escolar|\bpae\b"
+CONTRATOS_POR_PETICION = 50  # para que la URL no quede demasiado larga
+PAUSA_ENTRE_PETICIONES_S = 1  # bajar despacio, sin saturar la API
+# Sin usuario_pago ni notas: pueden traer nombres de personas.
+COLUMNAS_FACTURAS = [
+    "id_contrato",
+    "id_pago",
+    "numero_de_factura",
+    "fecha_factura",
+    "fecha_de_entrega",
+    "valor_neto",
+    "valor_total",
+    "valor_a_pagar",
+    "estado",
+    "pago_confirmado",
+]
+COLUMNAS_NUMERO_FACTURAS = ["valor_neto", "valor_total", "valor_a_pagar"]
+COLUMNAS_FECHA_FACTURAS = ["fecha_factura", "fecha_de_entrega"]
+# Ojo: este dataset trae las fechas distinto al de contratos (espacio y 7 decimales).
+FORMATO_FECHA_FACTURAS = "%Y-%m-%d %H:%M:%S%.f"
+# id_pago se repite entre contratos (es 1, 2, 3... dentro de cada uno).
+LLAVE_FACTURA = ["id_contrato", "id_pago"]
+
 
 def configurar_log() -> logging.Logger:
     """Log a consola y a archivo (el archivo se agrega, nunca se borra)."""
