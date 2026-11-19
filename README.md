@@ -28,9 +28,11 @@ API SECOP II (datos.gov.co)
  gold/     una tabla Parquet por pregunta              cargar_gold.py (DuckDB / SQL)
 ```
 
+**Facturas del PAE** (`facturas.py`): con los contratos del Programa de Alimentación Escolar que hay en el silver, se piden sus facturas al dataset [SECOP II - Facturas](https://www.datos.gov.co/resource/ibyt-yi2f.json), en grupos de 50 contratos y con pausas para no saturar la API. Quedan en `bronze_facturas/` (JSON por corrida) y en `silver/facturas.parquet` (llave `id_contrato` + `id_pago`, sin registros vacíos). Sirven para revisar la secuencia de cobros de cada contrato, por ejemplo números de factura que no aparecen.
+
 - **Carga incremental:** la primera corrida baja todo (unos 16.800 contratos, 2 min). Las siguientes piden solo lo que tenga `ultima_actualizacion` igual o posterior a la última guardada (unos segundos). Así también llegan los contratos viejos que se modificaron.
 - **Idempotente:** correrlo varias veces deja el mismo resultado; cada contrato queda con su versión más reciente.
-- **Minimización de datos:** solo se descargan las columnas necesarias. No se guardan cuentas bancarias, direcciones ni datos de representantes legales.
+- **Minimización de datos:** solo se descargan las columnas necesarias. No se guardan cuentas bancarias, direcciones ni datos de representantes legales. En las facturas, el campo `numero_de_factura` a veces trae el nombre del contratista: se saca solo el consecutivo y el texto se borra antes de guardar el bronze, así ningún nombre de persona llega al disco.
 - **Monitoreo:** log en `logs/pipeline.log`. Si algo falla, queda el error completo en el log, sale una notificación de Windows y el proceso termina con código 1.
 
 ## Cómo correrlo
