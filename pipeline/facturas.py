@@ -1,7 +1,8 @@
-"""Facturas del PAE: bronze (JSON tal cual) y silver (parquet limpio)."""
+"""Facturas del PAE: bronze (JSON sin datos personales) y silver (parquet limpio)."""
 
 import json
 import logging
+import re
 import time
 from datetime import datetime
 
@@ -10,6 +11,7 @@ import requests
 
 from config import (
     BRONZE_FACTURAS,
+    COLUMNAS_BRONZE_FACTURAS,
     COLUMNAS_FACTURAS,
     COLUMNAS_FECHA_FACTURAS,
     COLUMNAS_NUMERO_FACTURAS,
@@ -17,6 +19,7 @@ from config import (
     ESPERA_REINTENTO_S,
     FORMATO_FECHA_FACTURAS,
     LLAVE_FACTURA,
+    PATRON_CONSECUTIVO,
     PATRON_PAE,
     PAUSA_ENTRE_PETICIONES_S,
     REINTENTOS,
@@ -59,36 +62,46 @@ def pedir_facturas(ids: list[str]) -> list[dict]:
     return []
 
 
+def quitar_datos_personales(filas: list[dict]) -> list[dict]:
+    """Deja solo el consecutivo de numero_de_factura, que puede traer nombres."""
+    for fila in filas:
+        texto = fila.pop("numero_de_factura", None) or ""
+        encontrado = re.search(PATRON_CONSECUTIVO, texto)
+        fila["consecutivo"] = int(encontrado.group(1)) if encontrado else None
+    return filas
+
+
 def extraer_facturas() -> pl.DataFrame:
-    """Baja todas las facturas del PAE por grupos y guarda cada grupo en bronze."""
+    """Baja las facturas del PAE por grupos; quita nombres antes de guardar el bronze."""
     ids = contratos_pae()
     carpeta = BRONZE_FACTURAS / f"{datetime.now():%Y-%m-%d_%H%M%S}"
     carpeta.mkdir(parents=True, exist_ok=True)
 
     filas: list[dict] = []
     for n, inicio in enumerate(range(0, len(ids), CONTRATOS_POR_PETICION), start=1):
-        grupo = pedir_facturas(ids[inicio : inicio + CONTRATOS_POR_PETICION])
+        grupo = quitar_datos_personales(
+            pedir_facturas(ids[inicio : inicio + CONTRATOS_POR_PETICION])
+        )
         destino = carpeta / f"grupo_{n:03d}.json"
         destino.write_text(json.dumps(grupo, ensure_ascii=False), encoding="utf-8")
         filas.extend(grupo)
         time.sleep(PAUSA_ENTRE_PETICIONES_S)
 
     log.info("Bronze facturas: %d facturas de %d contratos PAE", len(filas), len(ids))
-    return pl.from_dicts(filas, schema={c: pl.Utf8 for c in COLUMNAS_FACTURAS})
+    esquema = {c: pl.Int64 if c == "consecutivo" else pl.Utf8 for c in COLUMNAS_BRONZE_FACTURAS}
+    return pl.from_dicts(filas, schema=esquema)
 
 
 def transformar_facturas(df: pl.DataFrame) -> None:
-    """Pone tipos y saca el número de la factura. Reemplaza el silver completo."""
+    """Pone tipos y quita registros vacíos. Reemplaza el silver completo."""
     silver = (
         df.lazy()
         .with_columns(
             pl.col(COLUMNAS_NUMERO_FACTURAS).cast(pl.Float64, strict=False),
             pl.col(COLUMNAS_FECHA_FACTURAS).str.to_datetime(FORMATO_FECHA_FACTURAS, strict=False),
-            pl.col("numero_de_factura")
-            .str.extract(r"(\d+)\s*$")
-            .cast(pl.Int64, strict=False)
-            .alias("consecutivo"),
         )
+        # Registros vacíos ("No definido", sin fecha y en $0): no son facturas.
+        .filter(~(pl.col("fecha_factura").is_null() & (pl.col("valor_total") == 0)))
         .unique(subset=LLAVE_FACTURA, keep="last", maintain_order=True)
         .sort("id_contrato", "fecha_factura")
         .collect()

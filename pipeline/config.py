@@ -79,6 +79,12 @@ COLUMNAS_FACTURAS = [
 ]
 COLUMNAS_NUMERO_FACTURAS = ["valor_neto", "valor_total", "valor_a_pagar"]
 COLUMNAS_FECHA_FACTURAS = ["fecha_factura", "fecha_de_entrega"]
+# numero_de_factura a veces trae el nombre del contratista: se pide a la API,
+# se saca el consecutivo y se borra antes de guardar el bronze.
+COLUMNAS_BRONZE_FACTURAS = [
+    "consecutivo" if c == "numero_de_factura" else c for c in COLUMNAS_FACTURAS
+]
+PATRON_CONSECUTIVO = r"(\d+)\s*$"
 # Ojo: este dataset trae las fechas distinto al de contratos (espacio y 7 decimales).
 FORMATO_FECHA_FACTURAS = "%Y-%m-%d %H:%M:%S%.f"
 # id_pago se repite entre contratos (es 1, 2, 3... dentro de cada uno).
