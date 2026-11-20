@@ -14,6 +14,7 @@ ES_DIRECTA = "modalidad_de_contratacion ILIKE 'contratación directa%'"
 ES_REGIMEN_ESPECIAL = "modalidad_de_contratacion ILIKE 'contratación régimen especial%'"
 # Prestación de servicios es casi nómina: es normal que sea directa y tapa lo demás.
 ES_PRESTACION = "tipo_de_contrato = 'Prestación de servicios'"
+VENTANA_FRACCIONAMIENTO = "90 DAYS"
 
 CONSULTAS = {
     # 1. Qué proveedores se llevan más plata en cada municipio
@@ -81,6 +82,49 @@ CONSULTAS = {
         WHERE fecha_de_firma IS NOT NULL
         GROUP BY ciudad, anio
         ORDER BY ciudad, anio
+    """,
+    # 5. Contratos partidos: mismo proveedor, mismo tipo, cada uno bajo el umbral,
+    #    pero juntos lo pasan en pocos días. El umbral es el contrato de mínima
+    #    cuantía más alto de esa entidad en el año (el SECOP no trae su presupuesto).
+    "contratos_partidos": f"""
+        WITH umbral AS (
+            SELECT nit_entidad, YEAR(fecha_de_firma) AS anio,
+                   MAX(valor_del_contrato) AS umbral
+            FROM '{SILVER_SQL}'
+            WHERE modalidad_de_contratacion = 'Mínima cuantía'
+            GROUP BY nit_entidad, anio
+        ),
+        bajo_umbral AS (
+            SELECT c.*, u.umbral
+            FROM '{SILVER_SQL}' c
+            JOIN umbral u
+              ON c.nit_entidad = u.nit_entidad AND YEAR(c.fecha_de_firma) = u.anio
+            WHERE c.valor_del_contrato > 0
+              AND c.valor_del_contrato <= u.umbral
+              AND NOT {ES_PRESTACION.replace("tipo", "c.tipo")}
+        ),
+        ventanas AS (
+            SELECT *,
+                   COUNT(*) OVER w AS contratos_en_ventana,
+                   SUM(valor_del_contrato) OVER w AS valor_en_ventana
+            FROM bajo_umbral
+            WINDOW w AS (
+                PARTITION BY nit_entidad, documento_proveedor, tipo_de_contrato
+                ORDER BY fecha_de_firma
+                RANGE BETWEEN CURRENT ROW AND INTERVAL {VENTANA_FRACCIONAMIENTO} FOLLOWING
+            )
+        )
+        SELECT ciudad, nombre_entidad, proveedor_adjudicado, tipo_de_contrato,
+               fecha_de_firma AS desde, contratos_en_ventana, valor_en_ventana, umbral,
+               valor_en_ventana / umbral AS veces_el_umbral, objeto_del_contrato, urlproceso
+        FROM ventanas
+        WHERE contratos_en_ventana >= 2 AND valor_en_ventana > umbral
+        -- Una fila por entidad, proveedor y tipo: la ventana más grave
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY nit_entidad, documento_proveedor, tipo_de_contrato
+            ORDER BY valor_en_ventana DESC
+        ) = 1
+        ORDER BY veces_el_umbral DESC
     """,
 }
 
