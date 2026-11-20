@@ -9,6 +9,7 @@ Revisar contrato por contrato en la página del SECOP no es práctico. Este proy
 1. **Concentración:** qué proveedores se llevan más plata en cada municipio.
 2. **Contratos fuera de lo normal:** qué contratos valen 3 o más veces el promedio de los de su mismo tipo.
 3. **Picos de contratación:** cuántos contratos se firman cada mes y qué porcentaje es contratación directa, para ver picos antes de elecciones y en diciembre.
+4. **Contratación directa:** qué parte de la plata de cada municipio y año se contrata sin competencia. Se mide por valor, no por número de contratos, y sin prestación de servicios, que es casi nómina y taparía los contratos grandes. El régimen especial va en columna aparte.
 
 Una alerta no prueba ninguna irregularidad. Es una señal para revisar el expediente, y por eso cada contrato trae el link a su proceso en SECOP.
 
@@ -55,7 +56,7 @@ Calidad de código: `ruff check pipeline` y `ruff format pipeline` (reglas en `p
 ## Próximos pasos
 
 - [ ] Alerta de contratos fuera de lo normal con mediana y por categoría del objeto, no solo por tipo.
-- [ ] Nuevas alertas: porcentaje de contratación directa, contratos partidos al mismo proveedor, proveedores nuevos con contratos grandes.
+- [ ] Nuevas alertas: contratos partidos al mismo proveedor, proveedores nuevos con contratos grandes.
 - [ ] Reconciliación semanal: detectar contratos borrados en la fuente y marcarlos con borrado lógico.
 - [ ] Página web con Streamlit.
 - [ ] Orquestación con Airflow y procesamiento en Databricks / PySpark.
