@@ -17,12 +17,13 @@ ESPERA_REINTENTO_S = 10
 TIMEOUT_S = 60
 
 # Urabá. Los municipios con tilde van con like porque con = la API da 503.
+# Ojo: la API distingue mayúsculas ("San Juan De Urabá", "Vigía Del Fuerte").
 FILTRO_URABA = (
     "departamento='Antioquia' AND (ciudad like 'Apartad%' OR ciudad='Turbo' "
     "OR ciudad='Carepa' OR ciudad like 'Chigorod%' OR ciudad like 'Necocl%' "
-    "OR ciudad='Arboletes' OR ciudad like 'San Juan de Urab%' "
-    "OR ciudad like 'San Pedro de Urab%' OR ciudad like 'Mutat%' "
-    "OR ciudad like 'Murind%' OR ciudad like 'Vig%a del Fuerte')"
+    "OR ciudad='Arboletes' OR ciudad like 'San Juan De Urab%' "
+    "OR ciudad like 'San Pedro De Urab%' OR ciudad like 'Mutat%' "
+    "OR ciudad like 'Murind%' OR ciudad like 'Vig%a Del Fuerte')"
 )
 
 # Minimización de datos: solo lo que responde preguntas.
