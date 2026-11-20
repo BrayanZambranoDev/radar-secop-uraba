@@ -17,6 +17,8 @@ ES_PRESTACION = "tipo_de_contrato = 'Prestación de servicios'"
 VENTANA_FRACCIONAMIENTO = "90 DAYS"
 # Con pocos contratos de mínima cuantía el umbral estimado no es confiable.
 MIN_CONTRATOS_UMBRAL = 10
+# Contratos entre entidades públicas: no son fraccionamiento.
+ES_INTERADMINISTRATIVO = "regexp_matches(lower(c.objeto_del_contrato), 'inter[ -]?administrativ')"
 
 CONSULTAS = {
     # 1. Qué proveedores se llevan más plata en cada municipio
@@ -105,6 +107,7 @@ CONSULTAS = {
             WHERE c.valor_del_contrato > 0
               AND c.valor_del_contrato <= u.umbral
               AND NOT {ES_PRESTACION.replace("tipo", "c.tipo")}
+              AND NOT {ES_INTERADMINISTRATIVO}
         ),
         ventanas AS (
             SELECT *,
