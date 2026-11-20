@@ -15,6 +15,8 @@ ES_REGIMEN_ESPECIAL = "modalidad_de_contratacion ILIKE 'contratación régimen e
 # Prestación de servicios es casi nómina: es normal que sea directa y tapa lo demás.
 ES_PRESTACION = "tipo_de_contrato = 'Prestación de servicios'"
 VENTANA_FRACCIONAMIENTO = "90 DAYS"
+# Con pocos contratos de mínima cuantía el umbral estimado no es confiable.
+MIN_CONTRATOS_UMBRAL = 10
 
 CONSULTAS = {
     # 1. Qué proveedores se llevan más plata en cada municipio
@@ -93,9 +95,10 @@ CONSULTAS = {
             FROM '{SILVER_SQL}'
             WHERE modalidad_de_contratacion = 'Mínima cuantía'
             GROUP BY nit_entidad, anio
+            HAVING COUNT(*) >= {MIN_CONTRATOS_UMBRAL}
         ),
         bajo_umbral AS (
-            SELECT c.*, u.umbral
+            SELECT c.*, u.anio, u.umbral
             FROM '{SILVER_SQL}' c
             JOIN umbral u
               ON c.nit_entidad = u.nit_entidad AND YEAR(c.fecha_de_firma) = u.anio
@@ -109,7 +112,8 @@ CONSULTAS = {
                    SUM(valor_del_contrato) OVER w AS valor_en_ventana
             FROM bajo_umbral
             WINDOW w AS (
-                PARTITION BY nit_entidad, documento_proveedor, tipo_de_contrato
+                -- Con anio: la ventana no cruza de año, porque el umbral cambia cada año
+                PARTITION BY nit_entidad, anio, documento_proveedor, tipo_de_contrato
                 ORDER BY fecha_de_firma
                 RANGE BETWEEN CURRENT ROW AND INTERVAL {VENTANA_FRACCIONAMIENTO} FOLLOWING
             )
