@@ -47,6 +47,17 @@ cd pipeline
 python main.py
 ```
 
+### Con Docker
+
+No necesita Python instalado, solo Docker:
+
+```
+docker build -t radar-secop .
+docker run --rm -v "$PWD/datos:/app/datos" -v "$PWD/logs:/app/logs" radar-secop
+```
+
+Los datos y los logs quedan en la máquina (volúmenes), no dentro del contenedor.
+
 Calidad de código: `ruff check pipeline` y `ruff format pipeline` (reglas en `pyproject.toml`).
 
 ## Primeros hallazgos (17-nov-2026)
