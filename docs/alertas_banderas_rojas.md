@@ -163,15 +163,28 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 - datos.gov.co: cb9c-h8sn (adiciones), u8cx-r425 (modificaciones), u99c-7mfm (suspensiones)
 - datos.gov.co: p6dx-8zbt (procesos), wi7w-2nvm y b28v-edj8 (ofertas), jbjy-vk9h (contratos)
 
-## 10. Originalidad (búsqueda 24-nov-2026)
+## 10. Originalidad (búsqueda 24-nov-2026, ampliada)
 
-No se encontró una herramienta pública que calcule banderas rojas proceso por proceso y compare los 11 municipios de Urabá con datos abiertos actualizados.
+Conclusión: la idea de banderas rojas sobre SECOP ya existe. Lo propio del radar es el enfoque regional de Urabá, el indicador "caja negra" y la ingeniería de datos.
 
-Lo que sí existe:
+Proyectos parecidos:
 
-- Transparencia por Colombia, informe Urabá 2024: contratos de paz del PDET (ago-2018 a ago-2023), informe estático. https://transparenciacolombia.org.co/wp-content/uploads/2025/06/2024.-Uraba.pdf
-- Fedesarrollo (Zuleta y Caro): metodología IMCO aplicada al SECOP, nivel nacional, estudio y no herramienta. https://imco.org.mx/wp-content/uploads/2020/05/Zuleta_Caro_Alertas-Compra-Pública_Fedesarrollo.pdf
-- Gallego et al.: modelo predictivo de riesgo en contratos (académico). https://ideas.repec.org/p/col/000124/017837.html
-- Uniandes DT 120: sesgo en algoritmo de riesgo sobre SECOP. https://gobierno.uniandes.edu.co/wp-content/uploads/DT_120.pdf
+| Proyecto | Qué hace | Diferencia con el radar |
+|---|---|---|
+| EKOU-Elephants (open source, publicado 12-nov-2026) https://dev.to/ruiiz_dev/ekou-elephants-veeduria-ciudadana-del-gasto-publico-5eac | Mapa nacional por municipio con 7 patrones: oferente único, proceso exprés, adición sobre y hasta el tope, prórroga excesiva, fraccionamiento, contratista dominante | Es el más parecido. Nacional, prueba de concepto, sin cruce de proveedores que son entidades públicas ni comparación regional |
+| PILLAO https://www.pillao.co/ | Mapa de riesgo y "radiografía municipal" sobre SECOP II; vende informes | Comercial, metodología no pública |
+| radar-secop-bogota (GitHub) https://github.com/sanmaru03975/radar-secop-bogota | Señales y grafo de proveedores, solo Bogotá | Recién empezado (1 commit). Nombre parecido: cuidar que el nuestro se distinga |
+| Veedor SECOP https://github.com/NeiderJPCuervo/Proyecto-1 | Banderas diarias con alertas por Telegram | Nacional, sin enfoque regional |
+| secop-lakehouse-aws https://github.com/AndresF-GaleanoT/secop-lakehouse-aws | Lakehouse medallion en AWS con alertas | Enfoque nube; el nuestro es local con Docker |
+| Monitor ESAP https://github.com/aaroncarlos761-cloud/0.0.0.1 | 19 reglas basadas en la guía OCP | Nacional |
+| Transparencia por Colombia, informe Urabá 2024 https://transparenciacolombia.org.co/wp-content/uploads/2025/06/2024.-Uraba.pdf | Contratos de paz PDET 2018-2023 | Informe estático, antecedente para citar |
+| Fedesarrollo, Gallego et al., Uniandes DT 120 | Estudios académicos de riesgo en SECOP | No son herramientas |
 
-Frase segura para el README: "No encontré una herramienta pública que haga esto para Urabá". Citar el informe de Transparencia por Colombia como antecedente.
+Lo que no encontramos en ninguno:
+
+1. Comparación entre los 11 municipios de Urabá con la misma metodología.
+2. Indicador "caja negra": proveedor que también es entidad pública (empresas de desarrollo territorial) y cuánto ejecuta.
+3. Ventana de ley de garantías por municipio.
+4. Verificación de alertas contra los documentos del proceso (falsos positivos documentados, como la papelería).
+
+Frase para el README: "Hay herramientas nacionales de alertas sobre SECOP (se citan). Este radar se enfoca en Urabá, compara sus 11 municipios y agrega un indicador de contratos con entidades públicas intermediarias."
