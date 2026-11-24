@@ -1,0 +1,24 @@
+# Servicios del Radar SECOP Urabá
+# Se levanta con:  docker compose up -d
+# Se apaga con:    docker compose down   (los datos de MySQL se quedan en el volumen)
+
+services:
+  # Base de datos donde quedan las tablas gold para consultarlas con SQL
+  mysql:
+    image: mysql:8.4              # versión LTS (soporte largo) de MySQL
+    container_name: radar-mysql
+    restart: unless-stopped       # si el PC se reinicia, vuelve a arrancar solo
+    environment:
+      # Las claves salen del archivo .env (que NO se sube a GitHub)
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: radar_secop
+      MYSQL_USER: radar
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "127.0.0.1:3306:3306"     # solo desde este PC, no desde la red
+    volumes:
+      - mysql_datos:/var/lib/mysql   # aquí viven los datos aunque se borre el contenedor
+
+# Volumen con nombre: lo maneja Docker
+volumes:
+  mysql_datos:
