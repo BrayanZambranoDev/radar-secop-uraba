@@ -106,6 +106,27 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 4. El campo dias_adicionados no es confiable: comparar la fecha de fin del contrato con la duración del proceso.
 5. Los documentos del SECOP traen nombres, cédulas y teléfonos: nunca entran al proyecto ni a la página.
 
+## 8. Adiciones y modificaciones de contratos (24-nov)
+
+**Datasets oficiales nuevos (datos.gov.co, actualización diaria):**
+- `cb9c-h8sn` SECOP II - Adiciones: identificador, id_contrato, tipo, descripcion, fecharegistro.
+- `u8cx-r425` SECOP II - Modificaciones a contratos: valor_modificacion (valor del contrato después de cada cambio), dias_extendidos, fecha_fin_contrato, proposito_modificacion, estado_modificacion (Publicado / Cancelado).
+- `u99c-7mfm` SECOP II - Suspensiones de contratos.
+- Ojo: proposito_modificacion a veces trae nombres de personas. No mostrarlo en la página.
+
+**Indicadores que se pueden calcular con esto (para todos los contratos, sin bajar documentos):**
+- R064 Contrato con modificaciones y R069 Modificaciones que suben el precio (guía OCP).
+- **Adición al tope legal:** valor final / valor inicial >= 1,49 (la Ley 80 de 1993, art. 40, permite adicionar hasta el 50 % del valor inicial).
+- **Adición proporcional o no:** comparar cuánto creció el valor con cuánto creció el plazo. Subir la plata sin alargar el plazo es más raro que una adición que solo estira el contrato al mismo ritmo.
+- **Combinación de riesgo:** un solo oferente (R018) + adición al tope (R069).
+- Solo contar modificaciones con estado "Publicado".
+
+**Caso de prueba (PAE 2025 de una alcaldía de Urabá, licitación con un oferente):**
+- Valor inicial 7.203 millones (21-ene a 8-ago-2025), 7 otrosíes, valor final 10.805 millones hasta 28-nov-2025.
+- Total adicionado: 50,0 % exacto (92 pesos bajo el tope).
+- Días: 199 a 311 (x1,56). Valor: x1,50. Proporcional: las adiciones pagan el resto del año escolar al mismo ritmo.
+- Conclusión: no es hallazgo. Pregunta razonable para una veeduría: por qué no se contrató todo el año escolar desde el inicio (puede ser que los recursos lleguen por tramos; también es una forma conocida de evitar una nueva licitación). Se resuelve leyendo la justificación de los otrosíes.
+
 ## Fuentes
 
 - https://cardinal.readthedocs.io/en/latest/cli/indicators/index.html (y una página por indicador: /R/003.html, 018, 024, 025, 028, 030, 035, 036, 038, 048, 058)
@@ -115,4 +136,5 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 - https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=77653 (Decreto 1082 de 2015)
 - https://raw.githubusercontent.com/open-contracting/cardinal-rs/main/LICENSE
 - https://www.open-contracting.org/wp-content/uploads/2024/12/OCP2024-RedFlagProcurement-1.pdf
+- datos.gov.co: cb9c-h8sn (adiciones), u8cx-r425 (modificaciones), u99c-7mfm (suspensiones)
 - datos.gov.co: p6dx-8zbt (procesos), wi7w-2nvm y b28v-edj8 (ofertas), jbjy-vk9h (contratos)
