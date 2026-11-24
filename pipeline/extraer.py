@@ -13,6 +13,7 @@ from config import (
     COLUMNAS,
     ESPERA_REINTENTO_S,
     FILTRO_URABA,
+    PAUSA_ENTRE_PETICIONES_S,
     REINTENTOS,
     TAMANO_PAGINA,
     TIMEOUT_S,
@@ -41,15 +42,15 @@ def armar_filtro(desde: datetime | None) -> str:
     return f"{FILTRO_URABA} AND ultima_actualizacion >= '{desde:%Y-%m-%dT%H:%M:%S}'"
 
 
-def extraer(desde: datetime | None = None) -> Path | None:
-    """Guarda cada página en bronze/<fecha_hora>/. Devuelve la carpeta o None si no hay nada."""
+def extraer(desde: datetime | None = None, base: Path = BRONZE) -> Path | None:
+    """Guarda cada página en <base>/<fecha_hora>/. Devuelve la carpeta o None si no hay nada."""
     filtro = armar_filtro(desde)
     total = int(pedir({"$select": "count(*)", "$where": filtro})[0]["count"])
     if total == 0:
         log.info("Bronze: no hay contratos nuevos ni actualizados")
         return None
 
-    carpeta = BRONZE / f"{datetime.now():%Y-%m-%d_%H%M%S}"
+    carpeta = base / f"{datetime.now():%Y-%m-%d_%H%M%S}"
     carpeta.mkdir(parents=True, exist_ok=True)
     offset, paginas, filas = 0, 0, 0
     while True:
@@ -69,6 +70,7 @@ def extraer(desde: datetime | None = None) -> Path | None:
         if len(pagina) < TAMANO_PAGINA:
             break
         offset += TAMANO_PAGINA
+        time.sleep(PAUSA_ENTRE_PETICIONES_S)  # bajar despacio, sin saturar la API
 
     tipo = "completa" if desde is None else f"incremental desde {desde}"
     log.info("Bronze (%s): %d filas en %d páginas -> %s", tipo, filas, paginas, carpeta.name)

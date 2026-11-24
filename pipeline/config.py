@@ -8,6 +8,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 BRONZE = RAIZ / "datos" / "bronze"
 SILVER = RAIZ / "datos" / "silver" / "contratos.parquet"
 GOLD = RAIZ / "datos" / "gold"
+FOTOS = RAIZ / "datos" / "fotos"  # copia completa semanal para ver qué cambia
 LOG = RAIZ / "logs" / "pipeline.log"
 
 URL = "https://www.datos.gov.co/resource/jbjy-vk9h.json"
