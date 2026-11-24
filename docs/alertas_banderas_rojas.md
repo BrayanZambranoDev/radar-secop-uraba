@@ -88,6 +88,24 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 
 **Sigue pendiente:** confirmar con datos reales que proveedores_unicos_con cuenta oferentes y no solo preguntas u observaciones (revisar a mano unos procesos en el SECOP).
 
+## 7. Cómo funciona el radar: automático y manual (24-nov)
+
+**Automático (pipeline, 11 municipios, todos los días):**
+- Calcula las alertas para todos los procesos y contratos.
+- La página muestra cuántas alertas tiene cada municipio y cómo se compara con los demás.
+- No se revisa a mano: son miles de procesos.
+
+**Manual (solo casos puntuales):**
+- Bajar pliego, CDP, resolución de adjudicación y contrato del SECOP.
+- Solo cuando se va a contar un caso concreto o una alerta se ve muy rara, y siempre antes de publicarlo.
+
+**Lecciones del caso de prueba (papelería 2024, alcaldía de Urabá):**
+1. Cada proceso viene dos veces en p6dx-8zbt, una por fase (observaciones y oferta). Dejar una sola fila por proceso en silver, la de la fase final. Por eso R003 (plazo corto) salía mal.
+2. Las alertas se presentan como "para revisar", nunca como "irregular". En el caso de prueba la alerta (adjudicado por encima del presupuesto publicado) era cierta en los datos y falsa en la realidad: existía un segundo CDP que no se cargó al SECOP.
+3. Indicador nuevo propuesto: **información incompleta en el SECOP** (presupuesto del pliego distinto al de la plataforma o al CDP publicado, contrato que cambia de valor o plazo sin modificación publicada). Mide transparencia, no acusa a nadie.
+4. El campo dias_adicionados no es confiable: comparar la fecha de fin del contrato con la duración del proceso.
+5. Los documentos del SECOP traen nombres, cédulas y teléfonos: nunca entran al proyecto ni a la página.
+
 ## Fuentes
 
 - https://cardinal.readthedocs.io/en/latest/cli/indicators/index.html (y una página por indicador: /R/003.html, 018, 024, 025, 028, 030, 035, 036, 038, 048, 058)
