@@ -127,6 +127,29 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 - Días: 199 a 311 (x1,56). Valor: x1,50. Proporcional: las adiciones pagan el resto del año escolar al mismo ritmo.
 - Conclusión: no es hallazgo. Pregunta razonable para una veeduría: por qué no se contrató todo el año escolar desde el inicio (puede ser que los recursos lleguen por tramos; también es una forma conocida de evitar una nueva licitación). Se resuelve leyendo la justificación de los otrosíes.
 
+## 9. Indicador propio: "plata en caja negra" (24-nov)
+
+**Qué mide:** qué parte de la plata de cada municipio se entrega por contratos o convenios interadministrativos (sobre todo **mandatos sin representación**) a entidades que **no publican su propia contratación** en el SECOP. En un mandato, la entidad que recibe la plata es la que contrata la obra; si no publica, no se puede ver quién ejecuta ni con qué competencia.
+
+**Por qué importa:** el mandato con una empresa pública de otro municipio permite ejecutar obras sin licitación pública de la alcaldía. Es un patrón que la Contraloría ha pedido vigilar, en especial antes de la ley de garantías. La figura es legal; el riesgo está en la falta de trazabilidad.
+
+**Cómo se calcula (datos abiertos, sin documentos):**
+1. Contratos del municipio con tipo "Otro" / objeto con "interadministrativo", "mandato", "convenio" (jbjy-vk9h).
+2. Tomar el NIT del proveedor (documento_proveedor) cuando es NIT.
+3. Buscar ese NIT como entidad contratante (nit_entidad) en SECOP II contratos y en SECOP Integrado (rpmr-utcd, campo nit_de_la_entidad).
+4. Si el proveedor recibe plata pública pero **nunca aparece contratando** = caja negra.
+5. Indicador por municipio: % del valor contratado que fue a caja negra. Extras: si es de otro municipio o departamento, si se firmó en la ventana antes de la ley de garantías, % pagado.
+
+**Cuidados:**
+- La entidad puede publicar en su página web o en otro sistema: el indicador dice "no publica en el SECOP", no "esconde".
+- Las entidades de servicios públicos (aseo, EPM) y los institutos municipales también reciben transferencias: separarlas de los mandatos de obra.
+- valor_pagado puede estar desactualizado.
+- Es un indicador de transparencia, no prueba de irregularidad.
+
+**Caso que lo originó (alcaldía de Urabá, ene-2026):** 3 mandatos por 13.565 millones con una empresa de desarrollo territorial de otro municipio de Antioquia, creada hacia 2024, que como proveedor suma unos 595.000 millones en SECOP II y como contratante no tiene ningún registro en SECOP I, II ni integrado. Firmados en los 16 días antes de la ley de garantías; 0,6 % pagado a nov-2026.
+
+**Indicador relacionado: ventana de ley de garantías.** % de la contratación directa del año firmada en los días previos a la restricción (2026: 20 al 31 de enero). En la prueba con 5 alcaldías de Urabá dio entre 14,5 % y 68,7 %.
+
 ## Fuentes
 
 - https://cardinal.readthedocs.io/en/latest/cli/indicators/index.html (y una página por indicador: /R/003.html, 018, 024, 025, 028, 030, 035, 036, 038, 048, 058)
@@ -136,5 +159,6 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 - https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=77653 (Decreto 1082 de 2015)
 - https://raw.githubusercontent.com/open-contracting/cardinal-rs/main/LICENSE
 - https://www.open-contracting.org/wp-content/uploads/2024/12/OCP2024-RedFlagProcurement-1.pdf
+- datos.gov.co: rpmr-utcd (SECOP Integrado)
 - datos.gov.co: cb9c-h8sn (adiciones), u8cx-r425 (modificaciones), u99c-7mfm (suspensiones)
 - datos.gov.co: p6dx-8zbt (procesos), wi7w-2nvm y b28v-edj8 (ofertas), jbjy-vk9h (contratos)
