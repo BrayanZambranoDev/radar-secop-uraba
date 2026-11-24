@@ -76,3 +76,13 @@ Otros:
 - Ejemplos reales de apps Streamlit bien diseñadas (galería) y qué tienen en común.
 - Escala tipográfica concreta y fuente para el radar.
 - Cómo publicar en Streamlit Community Cloud sin exponer nada sensible.
+
+## Ideas de buenas prácticas vistas en otros proyectos (24-nov-2026)
+
+Tomadas como idea, sin copiar código ni textos:
+
+- Contar abiertamente cuántos registros no se pudieron ubicar (con municipio, solo departamento, sin lugar).
+- Decir lo que la página todavía no mide y aclarar que el gris (sin alerta) no significa "sin problemas".
+- Licencia de cada fuente al pie (SECOP: CC BY-SA 4.0; DANE: CC BY 4.0).
+- Tabla alternativa ("ver la tabla") para cada mapa o gráfico.
+- Número grande con una frase que lo explica en palabras simples.
