@@ -162,3 +162,16 @@ Hay que decir en la página que estas no son de Cardinal y citar de dónde salen
 - datos.gov.co: rpmr-utcd (SECOP Integrado)
 - datos.gov.co: cb9c-h8sn (adiciones), u8cx-r425 (modificaciones), u99c-7mfm (suspensiones)
 - datos.gov.co: p6dx-8zbt (procesos), wi7w-2nvm y b28v-edj8 (ofertas), jbjy-vk9h (contratos)
+
+## 10. Originalidad (búsqueda 24-nov-2026)
+
+No se encontró una herramienta pública que calcule banderas rojas proceso por proceso y compare los 11 municipios de Urabá con datos abiertos actualizados.
+
+Lo que sí existe:
+
+- Transparencia por Colombia, informe Urabá 2024: contratos de paz del PDET (ago-2018 a ago-2023), informe estático. https://transparenciacolombia.org.co/wp-content/uploads/2025/06/2024.-Uraba.pdf
+- Fedesarrollo (Zuleta y Caro): metodología IMCO aplicada al SECOP, nivel nacional, estudio y no herramienta. https://imco.org.mx/wp-content/uploads/2020/05/Zuleta_Caro_Alertas-Compra-Pública_Fedesarrollo.pdf
+- Gallego et al.: modelo predictivo de riesgo en contratos (académico). https://ideas.repec.org/p/col/000124/017837.html
+- Uniandes DT 120: sesgo en algoritmo de riesgo sobre SECOP. https://gobierno.uniandes.edu.co/wp-content/uploads/DT_120.pdf
+
+Frase segura para el README: "No encontré una herramienta pública que haga esto para Urabá". Citar el informe de Transparencia por Colombia como antecedente.
