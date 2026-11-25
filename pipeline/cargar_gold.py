@@ -1,4 +1,7 @@
-"""Gold: una tabla por pregunta, calculada con SQL (DuckDB) sobre el silver."""
+"""Gold: una tabla por pregunta, calculada con SQL (DuckDB) sobre el silver.
+
+Toda división va con NULLIF(..., 0): 0/0 da NULL y no NaN (MySQL no acepta NaN).
+"""
 
 import logging
 
@@ -31,7 +34,8 @@ CONSULTAS = {
             GROUP BY ciudad, proveedor_adjudicado
         )
         SELECT *,
-               valor_total / SUM(valor_total) OVER (PARTITION BY ciudad) AS participacion,
+               valor_total / NULLIF(SUM(valor_total) OVER (PARTITION BY ciudad), 0)
+                   AS participacion,
                RANK() OVER (PARTITION BY ciudad ORDER BY valor_total DESC) AS puesto
         FROM por_proveedor
         QUALIFY puesto <= 10
@@ -46,7 +50,7 @@ CONSULTAS = {
             FROM '{SILVER_SQL}'
             WHERE valor_del_contrato > 0
         )
-        SELECT *, valor_del_contrato / promedio_tipo AS veces_el_promedio
+        SELECT *, valor_del_contrato / NULLIF(promedio_tipo, 0) AS veces_el_promedio
         FROM con_promedio
         WHERE valor_del_contrato >= 3 * promedio_tipo
         ORDER BY veces_el_promedio DESC
@@ -76,11 +80,11 @@ CONSULTAS = {
                    AS valor_directo_sin_prestacion,
                COUNT(*) FILTER (WHERE {ES_DIRECTA} AND NOT {ES_PRESTACION})
                    AS contratos_directos_sin_prestacion,
-               valor_directo_sin_prestacion / valor_sin_prestacion AS pct_valor_directo,
+               valor_directo_sin_prestacion / NULLIF(valor_sin_prestacion, 0) AS pct_valor_directo,
                -- Referencia: todo junto y régimen especial aparte
-               SUM(valor_del_contrato) FILTER (WHERE {ES_DIRECTA}) / valor_total
+               SUM(valor_del_contrato) FILTER (WHERE {ES_DIRECTA}) / NULLIF(valor_total, 0)
                    AS pct_valor_directo_con_prestacion,
-               SUM(valor_del_contrato) FILTER (WHERE {ES_REGIMEN_ESPECIAL}) / valor_total
+               SUM(valor_del_contrato) FILTER (WHERE {ES_REGIMEN_ESPECIAL}) / NULLIF(valor_total, 0)
                    AS pct_valor_regimen_especial
         FROM '{SILVER_SQL}'
         WHERE fecha_de_firma IS NOT NULL
@@ -123,7 +127,8 @@ CONSULTAS = {
         )
         SELECT ciudad, nombre_entidad, proveedor_adjudicado, tipo_de_contrato,
                fecha_de_firma AS desde, contratos_en_ventana, valor_en_ventana, umbral,
-               valor_en_ventana / umbral AS veces_el_umbral, objeto_del_contrato, urlproceso
+               valor_en_ventana / NULLIF(umbral, 0) AS veces_el_umbral,
+               objeto_del_contrato, urlproceso
         FROM ventanas
         WHERE contratos_en_ventana >= 2 AND valor_en_ventana > umbral
         -- Una fila por entidad, proveedor y tipo: la ventana más grave
