@@ -1,6 +1,7 @@
 """Configuración del pipeline: rutas, filtros de la API y log."""
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -10,6 +11,13 @@ SILVER = RAIZ / "datos" / "silver" / "contratos.parquet"
 GOLD = RAIZ / "datos" / "gold"
 FOTOS = RAIZ / "datos" / "fotos"  # copia completa semanal para ver qué cambia
 LOG = RAIZ / "logs" / "pipeline.log"
+ENV = RAIZ / ".env"  # claves locales, no se sube a GitHub
+
+# MySQL (docker-compose.yml). El host cambia: 127.0.0.1 desde el PC, "mysql" dentro de Docker.
+MYSQL_HOST_POR_DEFECTO = "127.0.0.1"
+MYSQL_PUERTO = 3306
+MYSQL_BASE = "radar_secop"
+MYSQL_USUARIO = "radar"
 
 URL = "https://www.datos.gov.co/resource/jbjy-vk9h.json"
 TAMANO_PAGINA = 1000
@@ -106,3 +114,17 @@ def configurar_log() -> logging.Logger:
         handlers=manejadores,
     )
     return logging.getLogger("secop")
+
+
+def leer_env() -> None:
+    """Pasa el .env a las variables de entorno, sin librerías extra.
+
+    No pisa lo que ya exista: dentro de Docker manda lo que define el compose.
+    """
+    if not ENV.exists():
+        return
+    for linea in ENV.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if linea and not linea.startswith("#") and "=" in linea:
+            clave, valor = linea.split("=", 1)
+            os.environ.setdefault(clave.strip(), valor.strip())
