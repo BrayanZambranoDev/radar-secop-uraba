@@ -9,6 +9,8 @@ WORKDIR /app
 # 3. Primero las librerías (Docker guarda este paso en caché si no cambian)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# La extensión de MySQL de DuckDB queda dentro de la imagen (no se baja en cada corrida)
+RUN python -c "import duckdb; duckdb.sql('INSTALL mysql')"
 
 # 4. Después el código
 COPY pipeline/ pipeline/
