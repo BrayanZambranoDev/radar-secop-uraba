@@ -1,6 +1,8 @@
 """Gold: una tabla por pregunta, calculada con SQL (DuckDB) sobre el silver.
 
 Toda división va con NULLIF(..., 0): 0/0 da NULL y no NaN (MySQL no acepta NaN).
+Las consultas leen de una tabla llamada "silver", no de una ruta: así las pruebas
+pueden crear su propio "silver" con datos inventados.
 """
 
 import logging
@@ -10,7 +12,6 @@ import duckdb
 from config import GOLD, SILVER
 
 log = logging.getLogger("secop")
-SILVER_SQL = SILVER.as_posix()
 
 # Las dos directas ("Contratación directa" y "... (con ofertas)"). Régimen especial va aparte.
 ES_DIRECTA = "modalidad_de_contratacion ILIKE 'contratación directa%'"
@@ -25,12 +26,12 @@ ES_INTERADMINISTRATIVO = "regexp_matches(lower(c.objeto_del_contrato), 'inter[ -
 
 CONSULTAS = {
     # 1. Qué proveedores se llevan más plata en cada municipio
-    "concentracion_proveedores": f"""
+    "concentracion_proveedores": """
         WITH por_proveedor AS (
             SELECT ciudad, proveedor_adjudicado,
                    COUNT(*) AS contratos,
                    SUM(valor_del_contrato) AS valor_total
-            FROM '{SILVER_SQL}'
+            FROM silver
             GROUP BY ciudad, proveedor_adjudicado
         )
         SELECT *,
@@ -42,12 +43,12 @@ CONSULTAS = {
         ORDER BY ciudad, puesto
     """,
     # 2. Contratos que valen mucho más que el promedio de los de su mismo tipo
-    "contratos_inflados": f"""
+    "contratos_inflados": """
         WITH con_promedio AS (
             SELECT id_contrato, ciudad, nombre_entidad, proveedor_adjudicado,
                    tipo_de_contrato, objeto_del_contrato, valor_del_contrato, urlproceso,
                    AVG(valor_del_contrato) OVER (PARTITION BY tipo_de_contrato) AS promedio_tipo
-            FROM '{SILVER_SQL}'
+            FROM silver
             WHERE valor_del_contrato > 0
         )
         SELECT *, valor_del_contrato / NULLIF(promedio_tipo, 0) AS veces_el_promedio
@@ -62,7 +63,7 @@ CONSULTAS = {
                COUNT(*) AS contratos,
                SUM(valor_del_contrato) AS valor_total,
                AVG(CASE WHEN {ES_DIRECTA} THEN 1 ELSE 0 END) AS pct_directa
-        FROM '{SILVER_SQL}'
+        FROM silver
         WHERE fecha_de_firma IS NOT NULL
         GROUP BY ciudad, mes
         ORDER BY ciudad, mes
@@ -86,7 +87,7 @@ CONSULTAS = {
                    AS pct_valor_directo_con_prestacion,
                SUM(valor_del_contrato) FILTER (WHERE {ES_REGIMEN_ESPECIAL}) / NULLIF(valor_total, 0)
                    AS pct_valor_regimen_especial
-        FROM '{SILVER_SQL}'
+        FROM silver
         WHERE fecha_de_firma IS NOT NULL
         GROUP BY ciudad, anio
         ORDER BY ciudad, anio
@@ -98,14 +99,14 @@ CONSULTAS = {
         WITH umbral AS (
             SELECT nit_entidad, YEAR(fecha_de_firma) AS anio,
                    MAX(valor_del_contrato) AS umbral
-            FROM '{SILVER_SQL}'
+            FROM silver
             WHERE modalidad_de_contratacion = 'Mínima cuantía'
             GROUP BY nit_entidad, anio
             HAVING COUNT(*) >= {MIN_CONTRATOS_UMBRAL}
         ),
         bajo_umbral AS (
             SELECT c.*, u.anio, u.umbral
-            FROM '{SILVER_SQL}' c
+            FROM silver c
             JOIN umbral u
               ON c.nit_entidad = u.nit_entidad AND YEAR(c.fecha_de_firma) = u.anio
             WHERE c.valor_del_contrato > 0
@@ -145,6 +146,7 @@ def cargar_gold() -> None:
     """Calcula cada tabla gold con DuckDB y la guarda en Parquet."""
     GOLD.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
+    con.execute(f"CREATE VIEW silver AS SELECT * FROM '{SILVER.as_posix()}'")
     for nombre, sql in CONSULTAS.items():
         destino = (GOLD / f"{nombre}.parquet").as_posix()
         con.execute(f"COPY ({sql}) TO '{destino}' (FORMAT parquet)")

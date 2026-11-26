@@ -11,3 +11,7 @@ src = ["pipeline"]
 # E/W estilo PEP 8, F errores, I orden de imports, N nombres, UP sintaxis moderna,
 # B bugs comunes, SIM simplificaciones, PTH usar pathlib
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "PTH"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["pipeline"]   # para importar los módulos como en main.py

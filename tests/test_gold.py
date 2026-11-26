@@ -1,0 +1,199 @@
+"""Pruebas de las reglas del gold con contratos inventados.
+
+Cada prueba arma un "silver" chiquito en memoria y corre la consulta real de
+cargar_gold.py. No usa el SECOP, ni internet, ni Docker.
+"""
+
+from datetime import date, timedelta
+
+import duckdb
+import pytest
+
+from cargar_gold import CONSULTAS, MIN_CONTRATOS_UMBRAL
+
+COLUMNAS = {
+    "id_contrato": "VARCHAR",
+    "ciudad": "VARCHAR",
+    "nit_entidad": "VARCHAR",
+    "nombre_entidad": "VARCHAR",
+    "documento_proveedor": "VARCHAR",
+    "proveedor_adjudicado": "VARCHAR",
+    "modalidad_de_contratacion": "VARCHAR",
+    "tipo_de_contrato": "VARCHAR",
+    "objeto_del_contrato": "VARCHAR",
+    "valor_del_contrato": "DOUBLE",
+    "fecha_de_firma": "DATE",
+    "urlproceso": "VARCHAR",
+}
+
+# Un contrato "normal": cada prueba cambia solo lo que le importa
+BASE = {
+    "ciudad": "Municipio A",
+    "nit_entidad": "E1",
+    "nombre_entidad": "Entidad de prueba",
+    "documento_proveedor": "P1",
+    "proveedor_adjudicado": "Proveedor 1",
+    "modalidad_de_contratacion": "Licitación pública",
+    "tipo_de_contrato": "Suministro",
+    "objeto_del_contrato": "Compra de prueba",
+    "valor_del_contrato": 1_000_000.0,
+    "fecha_de_firma": date(2025, 3, 1),
+    "urlproceso": "https://ejemplo.org",
+}
+
+MILLON = 1_000_000.0
+
+
+def contrato(**cambios) -> dict:
+    return {**BASE, **cambios}
+
+
+def correr(nombre: str, contratos: list[dict]) -> list[dict]:
+    """Crea la tabla silver con los contratos y devuelve el resultado de la consulta."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE silver ({', '.join(f'{c} {t}' for c, t in COLUMNAS.items())})")
+    filas = [
+        tuple({"id_contrato": f"C{i}", **c}[col] for col in COLUMNAS)
+        for i, c in enumerate(contratos)
+    ]
+    con.executemany(f"INSERT INTO silver VALUES ({', '.join('?' * len(COLUMNAS))})", filas)
+    cursor = con.execute(CONSULTAS[nombre])
+    nombres = [d[0] for d in cursor.description]
+    return [dict(zip(nombres, f, strict=True)) for f in cursor.fetchall()]
+
+
+# ---------- Contratos partidos ----------
+
+
+def umbral_de_la_entidad(cantidad: int = MIN_CONTRATOS_UMBRAL) -> list[dict]:
+    """Contratos de mínima cuantía de 1 a N millones, cada uno de un proveedor distinto.
+
+    Con 10 o más, el umbral de la entidad en 2025 queda en el más alto: 10 millones.
+    """
+    return [
+        contrato(
+            modalidad_de_contratacion="Mínima cuantía",
+            documento_proveedor=f"M{i}",
+            valor_del_contrato=(i + 1) * MILLON,
+            fecha_de_firma=date(2025, 1, 1) + timedelta(days=30 * i),
+        )
+        for i in range(cantidad)
+    ]
+
+
+def dos_contratos(dias_entre: int, **cambios) -> list[dict]:
+    """Dos contratos de 6 millones del mismo proveedor: juntos (12) pasan el umbral (10)."""
+    inicio = date(2025, 5, 1)
+    return [
+        contrato(documento_proveedor="X", valor_del_contrato=6 * MILLON,
+                 fecha_de_firma=inicio, **cambios),
+        contrato(documento_proveedor="X", valor_del_contrato=6 * MILLON,
+                 fecha_de_firma=inicio + timedelta(days=dias_entre), **cambios),
+    ]
+
+
+def test_partidos_detecta_dos_contratos_que_juntos_pasan_el_umbral():
+    resultado = correr("contratos_partidos", umbral_de_la_entidad() + dos_contratos(19))
+
+    assert len(resultado) == 1
+    fila = resultado[0]
+    assert fila["contratos_en_ventana"] == 2
+    assert fila["valor_en_ventana"] == 12 * MILLON
+    assert fila["umbral"] == 10 * MILLON
+    assert fila["veces_el_umbral"] == pytest.approx(1.2)
+
+
+def test_partidos_ignora_contratos_separados_mas_de_90_dias():
+    resultado = correr("contratos_partidos", umbral_de_la_entidad() + dos_contratos(120))
+    assert resultado == []
+
+
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"tipo_de_contrato": "Prestación de servicios"},  # casi nómina
+        {"objeto_del_contrato": "Convenio interadministrativo con el hospital"},
+        {"objeto_del_contrato": "Contrato inter-administrativo de apoyo"},
+    ],
+    ids=["prestacion", "interadministrativo", "inter-administrativo"],
+)
+def test_partidos_ignora_casos_que_no_son_fraccionamiento(cambios):
+    resultado = correr("contratos_partidos", umbral_de_la_entidad() + dos_contratos(19, **cambios))
+    assert resultado == []
+
+
+def test_partidos_sin_umbral_confiable_no_marca_nada():
+    # Con menos de 10 contratos de mínima cuantía el umbral no es confiable
+    pocos = umbral_de_la_entidad(MIN_CONTRATOS_UMBRAL - 1)
+    resultado = correr("contratos_partidos", pocos + dos_contratos(19))
+    assert resultado == []
+
+
+# ---------- Contratos inflados ----------
+
+
+def test_inflados_marca_solo_el_que_triplica_el_promedio_de_su_tipo():
+    normales = [contrato(valor_del_contrato=MILLON) for _ in range(9)]
+    grande = contrato(valor_del_contrato=20 * MILLON, objeto_del_contrato="El grande")
+    resultado = correr("contratos_inflados", [*normales, grande])
+
+    assert [f["objeto_del_contrato"] for f in resultado] == ["El grande"]
+    # Promedio del tipo: (9 + 20) / 10 = 2,9 millones
+    assert resultado[0]["veces_el_promedio"] == pytest.approx(20 / 2.9)
+
+
+def test_inflados_compara_cada_contrato_solo_con_su_tipo():
+    # 10 millones es poco para obra, pero mucho para suministro
+    obras = [contrato(tipo_de_contrato="Obra", valor_del_contrato=100 * MILLON) for _ in range(5)]
+    suministros = [contrato(valor_del_contrato=MILLON) for _ in range(9)]
+    raro = contrato(valor_del_contrato=10 * MILLON, objeto_del_contrato="Suministro caro")
+    resultado = correr("contratos_inflados", [*obras, *suministros, raro])
+
+    assert [f["objeto_del_contrato"] for f in resultado] == ["Suministro caro"]
+
+
+# ---------- Contratación directa ----------
+
+
+def test_directa_no_cuenta_prestacion_de_servicios():
+    contratos = [
+        contrato(modalidad_de_contratacion="Contratación directa", valor_del_contrato=30 * MILLON),
+        contrato(valor_del_contrato=70 * MILLON),  # licitación
+        contrato(modalidad_de_contratacion="Contratación directa",
+                 tipo_de_contrato="Prestación de servicios", valor_del_contrato=1000 * MILLON),
+    ]
+    (fila,) = correr("contratacion_directa", contratos)
+
+    assert fila["contratos_directos_sin_prestacion"] == 1
+    assert fila["pct_valor_directo"] == pytest.approx(0.3)
+
+
+def test_directa_sin_contratos_comparables_da_null_y_no_nan():
+    # Solo prestación de servicios: 0 / 0. Con NULLIF da NULL (MySQL no acepta NaN)
+    solo_prestacion = [contrato(tipo_de_contrato="Prestación de servicios")]
+    (fila,) = correr("contratacion_directa", solo_prestacion)
+
+    assert fila["pct_valor_directo"] is None
+
+
+# ---------- Concentración de proveedores ----------
+
+
+def test_concentracion_deja_los_10_mas_grandes_por_municipio():
+    contratos = [
+        contrato(proveedor_adjudicado=f"Proveedor {i}", valor_del_contrato=(i + 1) * MILLON)
+        for i in range(12)
+    ]
+    resultado = correr("concentracion_proveedores", contratos)
+
+    assert len(resultado) == 10
+    primero = resultado[0]
+    assert primero["proveedor_adjudicado"] == "Proveedor 11"
+    assert primero["puesto"] == 1
+    # Total del municipio: 1 + 2 + ... + 12 = 78 millones
+    assert primero["participacion"] == pytest.approx(12 / 78)
+
+
+def test_concentracion_municipio_sin_plata_da_null_y_no_nan():
+    resultado = correr("concentracion_proveedores", [contrato(valor_del_contrato=0.0)])
+    assert resultado[0]["participacion"] is None
