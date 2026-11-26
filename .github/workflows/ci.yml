@@ -1,0 +1,31 @@
+# CI: en cada push o pull request, GitHub revisa el estilo y corre las pruebas.
+# Si algo falla, el commit queda con una X roja en GitHub.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip                      # guarda las librerías entre corridas
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar librerías
+        run: pip install -r requirements-dev.txt
+
+      - name: Estilo (Ruff)
+        run: ruff check .
+
+      - name: Pruebas (pytest)
+        run: pytest -v
