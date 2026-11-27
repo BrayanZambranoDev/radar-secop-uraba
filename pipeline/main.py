@@ -1,4 +1,4 @@
-"""Orquesta el pipeline: bronze -> silver -> gold -> MySQL."""
+"""Orquesta el pipeline: bronze -> silver -> gold -> MySQL (contratos, facturas y procesos)."""
 
 import logging
 import sys
@@ -9,6 +9,7 @@ from config import LOG, configurar_log
 from extraer import extraer
 from facturas import extraer_facturas, transformar_facturas
 from notificar import notificar
+from procesos import extraer_procesos, transformar_procesos
 from transformar import transformar, ultima_actualizacion
 
 
@@ -34,6 +35,7 @@ def main() -> None:
             transformar(carpeta)
             cargar_gold()
         transformar_facturas(extraer_facturas())
+        transformar_procesos(extraer_procesos())
         copiar_a_mysql(log)
     except Exception as error:
         log.exception("El pipeline falló")

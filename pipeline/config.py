@@ -101,6 +101,50 @@ FORMATO_FECHA_FACTURAS = "%Y-%m-%d %H:%M:%S%.f"
 LLAVE_FACTURA = ["id_contrato", "id_pago"]
 
 
+# Procesos de SECOP II (dataset p6dx-8zbt): de aquí sale cuántos oferentes tuvo cada proceso.
+URL_PROCESOS = "https://www.datos.gov.co/resource/p6dx-8zbt.json"
+BRONZE_PROCESOS = RAIZ / "datos" / "bronze_procesos"
+SILVER_PROCESOS = RAIZ / "datos" / "silver" / "procesos.parquet"
+# Mismo filtro de Urabá, pero aquí las columnas se llaman distinto.
+FILTRO_PROCESOS = (
+    FILTRO_URABA.replace("departamento=", "departamento_entidad=")
+    .replace("ciudad ", "ciudad_entidad ")
+    .replace("ciudad=", "ciudad_entidad=")
+)
+# Sin nombre ni NIT del proveedor ni nombre del adjudicador: pueden ser personas naturales.
+COLUMNAS_PROCESOS = [
+    "id_del_portafolio",
+    "id_del_proceso",
+    "referencia_del_proceso",
+    "entidad",
+    "nit_entidad",
+    "ciudad_entidad",
+    "nombre_del_procedimiento",
+    "modalidad_de_contratacion",
+    "tipo_de_contrato",
+    "codigo_principal_de_categoria",
+    "fase",
+    "estado_del_procedimiento",
+    "fecha_de_publicacion_del",
+    "fecha_de_ultima_publicaci",
+    "precio_base",
+    "respuestas_al_procedimiento",
+    "proveedores_unicos_con",
+    "adjudicado",
+    "valor_total_adjudicacion",
+    "urlproceso",
+]
+COLUMNAS_NUMERO_PROCESOS = [
+    "precio_base",
+    "respuestas_al_procedimiento",
+    "proveedores_unicos_con",
+    "valor_total_adjudicacion",
+]
+COLUMNAS_FECHA_PROCESOS = ["fecha_de_publicacion_del", "fecha_de_ultima_publicaci"]
+# Un proceso sale en una fila por fase, todas con el mismo id_del_portafolio.
+LLAVE_PROCESO = "id_del_portafolio"
+
+
 def configurar_log() -> logging.Logger:
     """Log a consola y a archivo (el archivo se agrega, nunca se borra)."""
     LOG.parent.mkdir(parents=True, exist_ok=True)
