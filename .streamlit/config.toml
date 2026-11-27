@@ -1,0 +1,7 @@
+# Tema de la página. Se ajusta en la clase Streamlit 3 (identidad, modo oscuro, celular).
+[theme]
+primaryColor = "#1F4E79"
+font = "sans-serif"
+
+[browser]
+gatherUsageStats = false

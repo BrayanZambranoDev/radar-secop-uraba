@@ -1,0 +1,2 @@
+# Librerías de la página (Streamlit). El pipeline usa requirements.txt.
+streamlit==1.67.0

@@ -76,3 +76,12 @@ Calidad de código: `ruff check pipeline` y `ruff format pipeline` (reglas en `p
 ## Fuente
 
 [SECOP II - Contratos Electrónicos](https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Contratos-Electr-nicos/jbjy-vk9h), datos abiertos de Colombia Compra Eficiente.
+
+## Página (Streamlit)
+
+Solo lee las tablas gold. Desde la raíz del proyecto:
+
+```
+pip install -r requirements.txt -r requirements-app.txt
+streamlit run app/app.py
+```
