@@ -3,7 +3,7 @@
 import logging
 import sys
 
-from cargar_gold import cargar_gold
+from cargar_gold import cargar_gold, cargar_gold_procesos
 from cargar_mysql import cargar_mysql
 from config import LOG, configurar_log
 from extraer import extraer
@@ -36,6 +36,7 @@ def main() -> None:
             cargar_gold()
         transformar_facturas(extraer_facturas())
         transformar_procesos(extraer_procesos())
+        cargar_gold_procesos()
         copiar_a_mysql(log)
     except Exception as error:
         log.exception("El pipeline falló")

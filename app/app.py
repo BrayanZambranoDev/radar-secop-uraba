@@ -17,6 +17,10 @@ FUENTE = (
     "Fuente: SECOP II, Contratos Electrónicos (datos.gov.co, conjunto jbjy-vk9h), "
     "licencia CC BY-SA 4.0. Cálculos propios."
 )
+FUENTE_PROCESOS = (
+    "Fuente: SECOP II, Procesos de Contratación (datos.gov.co, conjunto p6dx-8zbt), "
+    "licencia CC BY-SA 4.0. Cálculos propios."
+)
 
 
 @st.cache_data
@@ -41,6 +45,7 @@ def porcentaje(valor: float | None) -> str:
 # ---------- Datos ----------
 directa = leer("contratacion_directa")
 partidos = leer("contratos_partidos")
+oferentes = leer("un_solo_oferente")
 corte = datetime.fromtimestamp((GOLD / "contratacion_directa.parquet").stat().st_mtime)
 
 st.set_page_config(page_title="Radar SECOP Urabá", layout="wide")
@@ -56,6 +61,11 @@ elegido = st.selectbox("Municipio", [TODOS, *municipios])
 if elegido != TODOS:
     directa = directa.filter(pl.col("ciudad") == elegido)
     partidos = partidos.filter(pl.col("ciudad") == elegido)
+    oferentes = oferentes.filter(pl.col("ciudad") == elegido)
+
+# Los de "Dato inconsistente" (adjudicados con 0 oferentes) no entran al porcentaje.
+validos = oferentes.filter(pl.col("resultado") != "Dato inconsistente")
+solos = oferentes.filter(pl.col("resultado") == "Un solo oferente")
 
 # % de directa por año: se suman los valores y luego se divide (no se promedian porcentajes).
 por_anio = (
@@ -73,7 +83,7 @@ ultimo = por_anio.row(-1, named=True)
 anterior = por_anio.row(-2, named=True) if por_anio.height > 1 else None
 
 # ---------- Cifras clave ----------
-c1, c2, c3 = st.columns(3)
+c1, c2, c3, c4 = st.columns(4)
 c1.metric(
     "Valor contratado",
     pesos(directa["valor_total"].sum()),
@@ -101,6 +111,16 @@ c3.metric(
         "superan el tope de mínima cuantía. Pueden tener explicación."
     ),
 )
+
+c4.metric(
+    "Procesos con un solo oferente",
+    porcentaje(solos.height / validos.height if validos.height else None),
+    help=(
+        "Procesos competitivos (licitación, subasta inversa, menor y mínima cuantía, "
+        "concurso de méritos) ya adjudicados en los que se presentó un solo proveedor."
+    ),
+)
+c4.caption(f"{solos.height:,} de {validos.height:,} procesos".replace(",", "."))
 
 # ---------- Gráfico ----------
 st.subheader("Contratación directa por año")
@@ -145,6 +165,36 @@ else:
             "Proceso": st.column_config.LinkColumn(display_text="Ver en SECOP"),
         },
     )
+
+# ---------- Un solo oferente ----------
+st.subheader("Procesos competitivos con un solo oferente")
+if solos.is_empty():
+    st.write("No hay casos para este municipio.")
+else:
+    tabla = solos.select(
+        pl.col("ciudad").alias("Municipio"),
+        pl.col("entidad").alias("Entidad"),
+        pl.col("anio").alias("Año"),
+        pl.col("modalidad_de_contratacion").alias("Modalidad"),
+        pl.col("valor_total_adjudicacion").alias("Valor adjudicado"),
+        pl.col("nombre_del_procedimiento").alias("Proceso"),
+        pl.col("urlproceso").alias("Enlace"),
+    ).sort("Valor adjudicado", descending=True)
+    st.dataframe(
+        tabla,
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Año": st.column_config.NumberColumn(format="%d"),
+            "Valor adjudicado": st.column_config.NumberColumn(format="$%,.0f"),
+            "Enlace": st.column_config.LinkColumn(display_text="Ver en SECOP"),
+        },
+    )
+inconsistentes = oferentes.height - validos.height
+st.caption(
+    f"{FUENTE_PROCESOS} Se excluyen {inconsistentes} procesos adjudicados que reportan "
+    "0 oferentes (dato inconsistente en la fuente)."
+)
 
 st.divider()
 st.caption(f"{FUENTE} Datos con corte al {corte:%d/%m/%Y}.")

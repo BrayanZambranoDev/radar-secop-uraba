@@ -9,7 +9,7 @@ import logging
 
 import duckdb
 
-from config import GOLD, SILVER
+from config import GOLD, SILVER, SILVER_PROCESOS
 
 log = logging.getLogger("secop")
 
@@ -142,13 +142,57 @@ CONSULTAS = {
 }
 
 
-def cargar_gold() -> None:
-    """Calcula cada tabla gold con DuckDB y la guarda en Parquet."""
+# ---------- Procesos (leen de una tabla llamada "procesos") ----------
+
+# Modalidades abiertas a cualquier proveedor: licitación (y obra pública), subasta
+# inversa, menor cuantía (con y sin manifestación de interés), mínima cuantía y
+# concurso de méritos. Directa y régimen especial no: ahí un solo oferente es lo normal.
+ES_COMPETITIVA = (
+    "regexp_matches(lower(modalidad_de_contratacion),"
+    " 'licitaci|subasta inversa|menor cuant|nima cuant|concurso de m')"
+)
+
+CONSULTAS_PROCESOS = {
+    # 6. Procesos competitivos adjudicados donde solo se presentó un proveedor.
+    #    Solo adjudicados: uno abierto todavía puede recibir ofertas. Si dice 0
+    #    oferentes y se adjudicó, el dato está mal: va aparte como inconsistente.
+    "un_solo_oferente": f"""
+        SELECT ciudad_entidad AS ciudad, entidad, nit_entidad,
+               YEAR(fecha_de_publicacion_del) AS anio,
+               modalidad_de_contratacion, tipo_de_contrato, nombre_del_procedimiento,
+               precio_base, valor_total_adjudicacion,
+               proveedores_unicos_con AS oferentes,
+               CASE WHEN proveedores_unicos_con = 1 THEN 'Un solo oferente'
+                    WHEN proveedores_unicos_con >= 2 THEN 'Varios oferentes'
+                    ELSE 'Dato inconsistente'
+               END AS resultado,
+               urlproceso
+        FROM procesos
+        WHERE adjudicado = 'Si' AND {ES_COMPETITIVA}
+        ORDER BY ciudad, anio, entidad
+    """,
+}
+
+
+def guardar(con: duckdb.DuckDBPyConnection, consultas: dict[str, str]) -> None:
+    """Corre cada consulta y la guarda como Parquet en la carpeta gold."""
     GOLD.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
-    con.execute(f"CREATE VIEW silver AS SELECT * FROM '{SILVER.as_posix()}'")
-    for nombre, sql in CONSULTAS.items():
+    for nombre, sql in consultas.items():
         destino = (GOLD / f"{nombre}.parquet").as_posix()
         con.execute(f"COPY ({sql}) TO '{destino}' (FORMAT parquet)")
         filas = con.execute(f"SELECT COUNT(*) FROM '{destino}'").fetchone()[0]
         log.info("Gold: %s -> %d filas", nombre, filas)
+
+
+def cargar_gold() -> None:
+    """Calcula las tablas gold de contratos."""
+    con = duckdb.connect()
+    con.execute(f"CREATE VIEW silver AS SELECT * FROM '{SILVER.as_posix()}'")
+    guardar(con, CONSULTAS)
+
+
+def cargar_gold_procesos() -> None:
+    """Calcula las tablas gold de procesos."""
+    con = duckdb.connect()
+    con.execute(f"CREATE VIEW procesos AS SELECT * FROM '{SILVER_PROCESOS.as_posix()}'")
+    guardar(con, CONSULTAS_PROCESOS)

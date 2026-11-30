@@ -4,12 +4,12 @@ Cada prueba arma un "silver" chiquito en memoria y corre la consulta real de
 cargar_gold.py. No usa el SECOP, ni internet, ni Docker.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import duckdb
 import pytest
 
-from cargar_gold import CONSULTAS, MIN_CONTRATOS_UMBRAL
+from cargar_gold import CONSULTAS, CONSULTAS_PROCESOS, MIN_CONTRATOS_UMBRAL
 
 COLUMNAS = {
     "id_contrato": "VARCHAR",
@@ -197,3 +197,103 @@ def test_concentracion_deja_los_10_mas_grandes_por_municipio():
 def test_concentracion_municipio_sin_plata_da_null_y_no_nan():
     resultado = correr("concentracion_proveedores", [contrato(valor_del_contrato=0.0)])
     assert resultado[0]["participacion"] is None
+
+
+# ---------- Un solo oferente (procesos) ----------
+
+COLUMNAS_PROCESOS = {
+    "ciudad_entidad": "VARCHAR",
+    "entidad": "VARCHAR",
+    "nit_entidad": "VARCHAR",
+    "fecha_de_publicacion_del": "TIMESTAMP",
+    "modalidad_de_contratacion": "VARCHAR",
+    "tipo_de_contrato": "VARCHAR",
+    "nombre_del_procedimiento": "VARCHAR",
+    "precio_base": "DOUBLE",
+    "valor_total_adjudicacion": "DOUBLE",
+    "proveedores_unicos_con": "INTEGER",
+    "adjudicado": "VARCHAR",
+    "urlproceso": "VARCHAR",
+}
+
+PROCESO_BASE = {
+    "ciudad_entidad": "Municipio A",
+    "entidad": "Entidad de prueba",
+    "nit_entidad": "E1",
+    "fecha_de_publicacion_del": datetime(2025, 3, 1),
+    "modalidad_de_contratacion": "Mínima cuantía",
+    "tipo_de_contrato": "Suministro",
+    "nombre_del_procedimiento": "Compra de prueba",
+    "precio_base": MILLON,
+    "valor_total_adjudicacion": MILLON,
+    "proveedores_unicos_con": 1,
+    "adjudicado": "Si",
+    "urlproceso": "https://ejemplo.org",
+}
+
+
+def proceso(**cambios) -> dict:
+    return {**PROCESO_BASE, **cambios}
+
+
+def correr_procesos(procesos: list[dict]) -> list[dict]:
+    """Igual que correr(), pero con la tabla "procesos"."""
+    con = duckdb.connect()
+    columnas = ", ".join(f"{c} {t}" for c, t in COLUMNAS_PROCESOS.items())
+    con.execute(f"CREATE TABLE procesos ({columnas})")
+    filas = [tuple(p[col] for col in COLUMNAS_PROCESOS) for p in procesos]
+    con.executemany(
+        f"INSERT INTO procesos VALUES ({', '.join('?' * len(COLUMNAS_PROCESOS))})", filas
+    )
+    cursor = con.execute(CONSULTAS_PROCESOS["un_solo_oferente"])
+    nombres = [d[0] for d in cursor.description]
+    return [dict(zip(nombres, f, strict=True)) for f in cursor.fetchall()]
+
+
+@pytest.mark.parametrize(
+    "modalidad",
+    [
+        "Licitación pública",
+        "Licitación pública Obra Publica",
+        "Selección abreviada subasta inversa",
+        "Selección Abreviada de Menor Cuantía",
+        "Seleccion Abreviada Menor Cuantia Sin Manifestacion Interes",
+        "Mínima cuantía",
+        "Concurso de méritos abierto",
+    ],
+)
+def test_oferente_cuenta_las_modalidades_competitivas(modalidad):
+    assert len(correr_procesos([proceso(modalidad_de_contratacion=modalidad)])) == 1
+
+
+@pytest.mark.parametrize(
+    "modalidad",
+    [
+        "Contratación directa",
+        "Contratación Directa (con ofertas)",
+        "Contratación régimen especial",
+        "Solicitud de información a los Proveedores",
+        "Subasta de prueba",
+    ],
+)
+def test_oferente_ignora_las_que_no_son_competencia(modalidad):
+    assert correr_procesos([proceso(modalidad_de_contratacion=modalidad)]) == []
+
+
+def test_oferente_ignora_los_no_adjudicados():
+    # Uno abierto todavía puede recibir ofertas
+    assert correr_procesos([proceso(adjudicado="No")]) == []
+
+
+@pytest.mark.parametrize(
+    ("oferentes", "esperado"),
+    [
+        (1, "Un solo oferente"),
+        (2, "Varios oferentes"),
+        (0, "Dato inconsistente"),  # adjudicado sin oferentes: el dato está mal
+        (None, "Dato inconsistente"),
+    ],
+)
+def test_oferente_clasifica_por_proveedores_unicos(oferentes, esperado):
+    (fila,) = correr_procesos([proceso(proveedores_unicos_con=oferentes)])
+    assert fila["resultado"] == esperado
