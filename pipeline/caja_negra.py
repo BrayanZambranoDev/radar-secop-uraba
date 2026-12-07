@@ -6,8 +6,18 @@ Paso 2 (caja negra 2): buscar cada NIT como contratante en el SECOP nacional.
 """
 
 import polars as pl
+import requests
 
-from config import SILVER
+from config import SILVER, TIMEOUT_S, URL
+
+# Donde se busca cada NIT como contratante. El campo cambia de nombre y de tipo:
+# en SECOP II es numero, en el integrado es texto. Algunas entidades lo escriben
+# con el digito de verificacion pegado (10 digitos), por eso se busca de las dos formas.
+URL_INTEGRADO = "https://www.datos.gov.co/resource/rpmr-utcd.json"
+FUENTES = {
+    "secop_ii": (URL, "nit_entidad", True),
+    "integrado": (URL_INTEGRADO, "nit_de_la_entidad", False),
+}
 
 PATRON_OBJETO = r"(?i)interadministrativ|mandato"
 
@@ -29,7 +39,7 @@ REGLAS_NOMBRE = [
 TIPO_POR_NIT: dict[str, str] = {
     "901457658": "b",  # ASOURANOR
     "901415647": "b",  # ASOMUDACAR
-    "901066064": "c",  # EMPAPA, servicios públicos Apartadó (revisar: 35 mil millones)
+    "901066064": "a",  # EMPAPA: recibe plata para construir obras y subcontrata (intermediaria)
     "811022269": "c",  # empresa de servicio público domiciliario
     "900072303": "c",  # EPM
     "811012208": "c",  # Enviaseo E.S.P.
@@ -99,6 +109,52 @@ def resumen_por_proveedor(datos: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def filtro_nits(nits: list[str], campo: str, numerico: bool) -> str:
+    """WHERE de SoQL que encuentra cada NIT con y sin digito de verificacion."""
+    if numerico:
+        partes = [f"{campo} between {n}0 and {n}9" for n in nits]
+        partes.append(f"{campo} in({','.join(nits)})")
+    else:
+        partes = [f"starts_with({campo},'{n}')" for n in nits]
+    return " or ".join(partes)
+
+
+def contratos_como_entidad(nits: list[str]) -> pl.DataFrame:
+    """Paso 2: cuantos contratos firmo cada NIT como contratante, por fuente."""
+    tablas = []
+    for fuente, (url, campo, numerico) in FUENTES.items():
+        params = {
+            "$select": f"{campo} as nit_crudo, count(*) as n",
+            "$where": filtro_nits(nits, campo, numerico),
+            "$group": campo,
+        }
+        respuesta = requests.get(url, params=params, timeout=TIMEOUT_S)
+        respuesta.raise_for_status()
+        tablas.append(pl.DataFrame(respuesta.json()).with_columns(fuente=pl.lit(fuente)))
+    return (
+        pl.concat(tablas)
+        .with_columns(
+            nit=nit_sin_dv(pl.col("nit_crudo").cast(pl.String)),
+            n=pl.col("n").cast(pl.Int64),
+        )
+        .group_by("nit", "fuente")
+        .agg(contratos=pl.col("n").sum())
+        .filter(pl.col("nit").is_in(nits))
+        .pivot("fuente", index="nit", values="contratos")
+    )
+
+
+def cruce_paso_2(datos: pl.DataFrame) -> pl.DataFrame:
+    """Lo que recibieron de las alcaldias vs lo que publicaron como contratantes."""
+    recibido = nits_para_paso_2(datos)
+    publicado = contratos_como_entidad(recibido["nit"].to_list())
+    return (
+        recibido.join(publicado, on="nit", how="left")
+        .with_columns(pl.col("secop_ii", "integrado").fill_null(0))
+        .with_columns(no_encontrado=(pl.col("secop_ii") + pl.col("integrado")) == 0)
+    )
+
+
 if __name__ == "__main__":
     datos = candidatos()
     print(
@@ -107,4 +163,4 @@ if __name__ == "__main__":
         )
     )
     with pl.Config(tbl_rows=60, fmt_str_lengths=55):
-        print(nits_para_paso_2(datos))
+        print(cruce_paso_2(datos).drop("proveedor"))
