@@ -14,6 +14,7 @@ const ANIO_TITULAR = 2025; // último año completo
 const ANIOS = [2021, 2022, 2023, 2024, 2025, 2026]; // antes de 2021 casi nadie publicaba en SECOP II
 const MIN_CONTRATOS = 50; // con menos, el porcentaje de un municipio no es comparable
 const MIN_VALOR = 1e9; // ni con menos de 1.000 millones sin prestación de servicios
+const MAX_REGIMEN = 0.5; // si la mitad o más va por régimen especial (tampoco competitivo), no se compara
 const MUNICIPIOS = ["Apartadó", "Arboletes", "Carepa", "Chigorodó", "Murindó", "Mutatá", "Necoclí", "San Juan de Urabá", "San Pedro de Urabá", "Turbo", "Vigía del Fuerte"];
 
 const fmt = new Intl.NumberFormat("es-CO", {maximumFractionDigits: 0});
@@ -48,6 +49,8 @@ function entidadLimpia(crudo) {
 const nombre = (c) => c.replace(/ De /g, " de ").replace(/Del /g, "del ").replace(/Uraba$/, "Urabá");
 const suma = (filas, campo) => filas.reduce((s, d) => s + (d[campo] ?? 0), 0);
 const lista = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : xs.join(""));
+// Un municipio-año entra a las comparaciones solo si tiene datos suficientes y no está dominado por régimen especial.
+const comparable = (d) => d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR && (d.pct_valor_regimen_especial ?? 0) < MAX_REGIMEN;
 const shareDirecto = (filas) => suma(filas, "valor_directo_sin_prestacion") / suma(filas, "valor_sin_prestacion");
 
 // Botones segmentados (año, gráfico/tabla). Devuelven un elemento con .value para Generators.input.
@@ -78,14 +81,14 @@ function enlaceCSV(filas, archivo) {
 const tituloShare = shareDirecto(directa.filter((d) => d.anio === ANIO_TITULAR));
 // Municipios donde lo directo pasó de dos terceras partes en el año del titular (para el texto de contexto).
 const altos = directa
-  .filter((d) => d.anio === ANIO_TITULAR && d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR && d.pct_valor_directo > 2 / 3)
+  .filter((d) => d.anio === ANIO_TITULAR && comparable(d) && d.pct_valor_directo > 2 / 3)
   .map((d) => nombre(d.ciudad));
 // Mapa de la portada: misma regla de color que el gráfico (bermellón = 50 % o más directo).
 // Etiquetas en una columna a la derecha con línea guía (los municipios del eje bananero son pequeños y juntos).
 function mapaUraba(anioMapa, ancho) {
   const datos = new Map(
     directa
-      .filter((d) => d.anio === anioMapa && d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR)
+      .filter((d) => d.anio === anioMapa && comparable(d))
       .map((d) => [nombre(d.ciudad), d.pct_valor_directo ?? 0])
   );
   const estado = (m) => (!datos.has(m) ? "pocos" : datos.get(m) >= 0.5 ? "alto" : "bajo");
@@ -133,12 +136,49 @@ function mapaUraba(anioMapa, ancho) {
 }
 
 const controlAnio = segmentos(ANIOS, ANIO_TITULAR, "Año");
-const controlVista = segmentos(["Gráfico", "Tabla"], "Gráfico", "Vista");
+const controlVista = segmentos(["Gráfico", "En el tiempo", "Tabla"], "Gráfico", "Vista de contratación directa");
+const controlVistaOf = segmentos(["Lista", "En el tiempo"], "Lista", "Vista de un solo oferente");
+
+// Evolución 2021-2026: total de Urabá y cada municipio (solo los años en que es comparable).
+const serieUraba = ANIOS.map((a) => ({anio: a, pct: shareDirecto(directa.filter((d) => d.anio === a))}));
+const serieMunicipios = directa.filter((d) => ANIOS.includes(d.anio) && comparable(d)).sort((a, b) => a.anio - b.anio).map((d) => ({anio: d.anio, municipio: nombre(d.ciudad), pct: d.pct_valor_directo ?? 0}));
+const serieOferente = ANIOS.map((a) => {
+  const comp = oferente.filter((d) => d.anio === a && d.resultado !== "Dato inconsistente");
+  return {anio: a, pct: comp.length ? comp.filter((d) => d.resultado === "Un solo oferente").length / comp.length : null, procesos: comp.length};
+});
+const URL_WEB = "https://brayanzambranodev.github.io/radar-secop-uraba/";
+const URL_CODIGO = "https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py";
+
+// Línea en el tiempo: el total en bermellón, los municipios en gris. Eje en %, 0 a 100.
+function lineaTiempo({total, municipios = [], ancho, etiquetaTotal}) {
+  return Plot.plot({
+    width: ancho,
+    height: 300,
+    marginLeft: 44,
+    marginRight: 70,
+    marginTop: 16,
+    style: {background: "transparent", color: "var(--ink-3)", fontSize: "12px"},
+    x: {domain: [ANIOS[0], ANIOS.at(-1)], tickFormat: (a) => (a === 2026 ? "2026*" : String(a)), ticks: ANIOS, label: null},
+    y: {domain: [0, 1], tickFormat: (v) => `${fmt.format(v * 100)} %`, ticks: 5, grid: true, label: null},
+    marks: [
+      Plot.line(municipios, {x: "anio", y: "pct", z: "municipio", stroke: "var(--line-2)", strokeWidth: 1.5}),
+      Plot.dot(municipios, {x: "anio", y: "pct", fill: "var(--line-2)", r: 2.5, tip: true, title: (d) => `${d.municipio}, ${d.anio}: ${pct(d.pct)}`}),
+      Plot.line(total.filter((d) => d.pct != null), {x: "anio", y: "pct", stroke: "var(--accent)", strokeWidth: 2.5}),
+      Plot.dot(total.filter((d) => d.pct != null), {x: "anio", y: "pct", fill: "var(--accent)", r: 4, tip: true, title: (d) => `${etiquetaTotal}, ${d.anio}: ${pct(d.pct)}`}),
+      Plot.text(total.filter((d) => d.pct != null).slice(-1), {x: "anio", y: "pct", text: () => etiquetaTotal, textAnchor: "start", dx: 9, fill: "var(--accent)", fontWeight: 600})
+    ]
+  });
+}
+
+function comoCitar(tema) {
+  return html`<p><strong>Cómo citar:</strong> Zambrano, B. (2026). <em>Radar SECOP Urabá: ${tema}</em>. Datos de SECOP II, Colombia Compra Eficiente. ${URL_WEB}</p>`;
+}
 ```
 
 ```js
 const anio = Generators.input(controlAnio);
 const vista = Generators.input(controlVista);
+const vistaOf = Generators.input(controlVistaOf);
 ```
 
 ```js
@@ -147,14 +187,17 @@ const parcial = anio === 2026 ? ` (hasta el ${CORTE})` : "";
 
 const competitivos = oferente.filter((d) => d.anio === anio && d.resultado !== "Dato inconsistente");
 const unSolo = competitivos.filter((d) => d.resultado === "Un solo oferente");
+const shareUnSolo = competitivos.length ? unSolo.length / competitivos.length : 0;
 const topUnSolo = [...unSolo].sort((a, b) => b.valor_total_adjudicacion - a.valor_total_adjudicacion).slice(0, 6);
 
 const porMunicipio = delAnio
-  .filter((d) => d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR)
+  .filter(comparable)
   .map((d) => ({municipio: nombre(d.ciudad), pct: d.pct_valor_directo ?? 0, contratos: d.contratos, valor_sin_prestacion: d.valor_sin_prestacion, valor_directo: d.valor_directo_sin_prestacion}))
   .sort((a, b) => b.pct - a.pct);
 const enGrafico = new Set(porMunicipio.map((d) => d.municipio));
 const pocos = MUNICIPIOS.filter((m) => !enGrafico.has(m));
+const primero = porMunicipio[0];
+const sobreMitad = porMunicipio.filter((d) => d.pct >= 0.5).length;
 
 const csvMunicipios = porMunicipio.map((d) => ({
   anio,
@@ -179,7 +222,8 @@ const csvUnSolo = unSolo.map((d) => ({
 <header class="top">
   <a class="marca" href="./">Radar SECOP Urabá</a>
   <nav>
-    <a href="#panel">Datos</a>
+    <a href="#directa">Contratación directa</a>
+    <a href="#oferente">Un solo oferente</a>
     <a href="#metodo">Método</a>
     <a class="boton" href="https://github.com/BrayanZambranoDev/radar-secop-uraba">Ver el código</a>
   </nav>
@@ -202,26 +246,26 @@ const csvUnSolo = unSolo.map((d) => ({
   </figure>
 </section>
 
-<div class="escena">
-<section class="panel" id="panel">
-  <div class="panel-barra">
-    <span>Contratación pública</span>
+<section class="cifras" aria-label="Cifras del año">
+  <div class="cifras-barra">
+    <span>Urabá en cifras, ${anio}${parcial}</span>
     ${controlAnio}
   </div>
-  <div class="panel-cuerpo">
-    <aside class="panel-lado">
-      <div class="dato"><div class="valor">${milMillones(suma(delAnio, "valor_total"))}</div><div class="etiqueta">contratados en ${anio}${parcial}</div></div>
-      <div class="dato"><div class="valor">${pct(shareDirecto(delAnio))}</div><div class="etiqueta">del valor por contratación directa, sin prestación de servicios</div></div>
-      <div class="dato"><div class="valor">${fmt.format(unSolo.length)} de ${fmt.format(competitivos.length)}</div><div class="etiqueta">procesos competitivos tuvieron un solo oferente</div></div>
-    </aside>
-    <div class="panel-centro">
-      <div class="cabeza">
-        <div>
-          <h2>Contratación directa por municipio, ${anio}</h2>
-          <p class="bajada">Porcentaje del valor contratado sin proceso competitivo.</p>
-        </div>
-        ${controlVista}
-      </div>
+  <div class="cifras-fila">
+    <div class="dato"><div class="valor">${milMillones(suma(delAnio, "valor_total"))}</div><div class="etiqueta">en contratos firmados por entidades públicas de los 11 municipios</div></div>
+    <div class="dato"><div class="valor">${pct(shareDirecto(delAnio))}</div><div class="etiqueta">de ese valor se contrató de forma directa, sin contar la prestación de servicios</div></div>
+    <div class="dato"><div class="valor">${fmt.format(unSolo.length)} de ${fmt.format(competitivos.length)}</div><div class="etiqueta">procesos competitivos recibieron una sola oferta</div></div>
+  </div>
+</section>
+
+<section class="bloque" id="directa">
+  <p class="antetitulo">Contratación directa</p>
+  <div class="cabeza">
+    <h2>${primero ? `En ${anio}, ${primero.municipio} entregó ${pct(primero.pct)} de su contratación de forma directa` : `Contratación directa por municipio, ${anio}`}</h2>
+    ${controlVista}
+  </div>
+  <p class="bajada">${vista === "En el tiempo" ? "Porcentaje del valor contratado sin proceso competitivo, 2021 a 2026. En bermellón, el total de Urabá; en gris, cada municipio en los años con datos suficientes." : `Porcentaje del valor contratado sin proceso competitivo, por municipio. ${sobreMitad ? `${sobreMitad} de ${porMunicipio.length} municipios pasaron de la mitad.` : ""}`}</p>
+  <div class="lienzo">
 
 ```js
 display(
@@ -230,6 +274,8 @@ display(
         <thead><tr><th>Municipio</th><th>Directo</th><th>Valor directo</th><th>Contratos</th></tr></thead>
         <tbody>${porMunicipio.map((d) => html`<tr><td>${d.municipio}</td><td>${pct(d.pct)}</td><td>${millones(d.valor_directo)}</td><td>${fmt.format(d.contratos)}</td></tr>`)}</tbody>
       </table>`
+    : vista === "En el tiempo"
+    ? resize((ancho) => lineaTiempo({total: serieUraba, municipios: serieMunicipios, ancho, etiquetaTotal: "Urabá"}))
     : resize((ancho) =>
         Plot.plot({
           width: ancho,
@@ -259,31 +305,60 @@ display(
 );
 ```
 
-  <p class="nota">En color, donde la mitad o más del valor fue directo. ${pocos.length ? `${lista(pocos)} no se muestran: en ${anio} tienen menos de ${MIN_CONTRATOS} contratos o menos de 1.000 millones sin prestación de servicios, muy poco para comparar.` : ""}</p>
+  </div>
+  <p class="nota">${vista === "En el tiempo" ? `* 2026 va hasta el ${CORTE}.` : `En color, donde la mitad o más del valor fue directo. ${pocos.length ? `${lista(pocos)} no se muestran: en ${anio} tienen menos de ${MIN_CONTRATOS} contratos, menos de 1.000 millones sin prestación de servicios o la mitad o más de su contratación por régimen especial.` : ""}`}</p>
   <div class="pie-grafico">
     <span>Fuente: <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Contratos-Electr-nicos/jbjy-vk9h">SECOP II, Contratos Electrónicos</a></span>
     ${enlaceCSV(csvMunicipios, `contratacion_directa_${anio}.csv`)}
   </div>
-    </div>
-    <div class="panel-lista">
-      <h2>Un solo oferente, ${anio}</h2>
-      <p class="bajada">Procesos competitivos de mayor valor con una sola oferta. Cada uno abre en SECOP.</p>
-      <ol>
+  <details class="fuentes">
+    <summary>Fuentes y procesamiento</summary>
+    <p><strong>Datos:</strong> SECOP II, Contratos Electrónicos (Colombia Compra Eficiente, datos.gov.co), contratos de entidades con sede en los 11 municipios de Urabá. Se actualiza cada lunes.</p>
+    <p><strong>Cálculo:</strong> valor de los contratos con modalidad «Contratación directa» dividido por el valor de todos los contratos del municipio en el año (por fecha de firma). Se excluye la prestación de servicios en ambos lados, porque casi siempre es directa por ley y taparía lo demás.</p>
+    <p><strong>Comparabilidad:</strong> un municipio entra al gráfico solo si ese año tiene al menos ${MIN_CONTRATOS} contratos y 1.000 millones sin prestación de servicios, y si menos de la mitad de su valor va por régimen especial. El régimen especial (hospitales, empresas de servicios públicos y otras entidades con reglas propias) tampoco es competitivo: un municipio donde casi todo va por ahí saldría con 0 % de contratación directa sin que eso signifique más competencia. Pasa, por ejemplo, con Arboletes entre 2022 y 2024.</p>
+    <p><strong>Código:</strong> <a href="https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py">pipeline/cargar_gold.py</a>, tabla <code>contratacion_directa</code>.</p>
+    ${comoCitar("contratación directa por municipio")}
+  </details>
+</section>
+
+<section class="bloque" id="oferente">
+  <p class="antetitulo">Un solo oferente</p>
+  <div class="cabeza">
+    <h2>${competitivos.length ? `En ${anio}, ${fmt.format(Math.round(shareUnSolo * 10))} de cada 10 procesos competitivos recibieron una sola oferta` : `Un solo oferente, ${anio}`}</h2>
+    ${controlVistaOf}
+  </div>
+  <p class="bajada">${vistaOf === "En el tiempo" ? "Porcentaje de procesos competitivos adjudicados con una sola oferta, 2021 a 2026." : "Cuando se abre un proceso para que compitan varios y solo llega una oferta, la competencia no ocurrió. Estos son los de mayor valor; cada uno abre en SECOP."}</p>
+  <div class="lienzo">
+
+```js
+display(
+  vistaOf === "En el tiempo"
+    ? resize((ancho) => lineaTiempo({total: serieOferente, ancho, etiquetaTotal: "Urabá"}))
+    : html`<ol class="lista-procesos">
         ${topUnSolo.map((d) => html`<li>
           <a href=${d.urlproceso} target="_blank" rel="noopener">
             <span class="fila-arriba"><span>${entidadLimpia(d.entidad)}</span><span class="cifra-fila">${millones(d.valor_total_adjudicacion)}</span></span>
             <span class="fila-abajo">${nombre(d.ciudad)} · ${d.modalidad_de_contratacion}</span>
           </a>
         </li>`)}
-      </ol>
-      <div class="pie-grafico">
-        <span>Fuente: <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Procesos-de-Contrataci-n/p6dx-8zbt">SECOP II, Procesos</a></span>
-        ${enlaceCSV(csvUnSolo, `un_solo_oferente_${anio}.csv`)}
-      </div>
-    </div>
+      </ol>`
+);
+```
+
   </div>
+  ${vistaOf === "En el tiempo" ? html`<p class="nota">* 2026 va hasta el ${CORTE}.</p>` : ""}
+  <div class="pie-grafico">
+    <span>Fuente: <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Procesos-de-Contrataci-n/p6dx-8zbt">SECOP II, Procesos de Contratación</a></span>
+    ${enlaceCSV(csvUnSolo, `un_solo_oferente_${anio}.csv`)}
+  </div>
+  <details class="fuentes">
+    <summary>Fuentes y procesamiento</summary>
+    <p><strong>Datos:</strong> SECOP II, Procesos de Contratación (Colombia Compra Eficiente, datos.gov.co), procesos de entidades con sede en Urabá, por año de publicación.</p>
+    <p><strong>Cálculo:</strong> se cuentan los procesos adjudicados en modalidades competitivas (licitación, subasta inversa, menor cuantía, mínima cuantía y concurso de méritos). «Un solo oferente» es cuando solo un proveedor presentó oferta. Los procesos abiertos no cuentan, porque todavía pueden recibir ofertas, y los que dicen 0 oferentes pero salen adjudicados se dejan aparte como dato inconsistente.</p>
+    <p><strong>Código:</strong> <a href="https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py">pipeline/cargar_gold.py</a>, tabla <code>un_solo_oferente</code>.</p>
+    ${comoCitar("procesos con un solo oferente")}
+  </details>
 </section>
-</div>
 
 <section class="seccion" id="metodo">
   <h2>Método</h2>

@@ -148,7 +148,7 @@ h2 {
   letter-spacing: -0.015em;
   font-weight: 800;
   margin: 0;
-  max-width: 24ch;
+  max-width: 32ch;
   text-wrap: balance;
 }
 
@@ -247,87 +247,125 @@ h2 {
   text-underline-offset: 3px;
 }
 
-/* Panel tipo producto: el elemento memorable, con luz suave detrás (como Linear) */
-.escena {
-  position: relative;
-  padding: 0 var(--s4);
-  margin-inline: calc(-1 * var(--s4));
-  border-radius: var(--radio);
-
+/* Cifras del año: franja tipo periódico, separada por filetes */
+.cifras {
+  border-top: 3px solid var(--ink);
+  margin-top: var(--s4);
+  padding-top: var(--s2);
 }
 
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radio);
-
-  overflow: hidden;
-}
-
-.panel-barra {
+.cifras-barra {
   display: flex;
   justify-content: space-between;
-  padding: 14px var(--s3);
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: var(--s2);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
 }
 
-.tenue {
-  color: var(--ink-3);
-  font-weight: 400;
-}
-
-.panel-cuerpo {
+.cifras-fila {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 340px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--s3);
+  border-bottom: 1px solid var(--line);
 }
 
-.panel-lado,
-.panel-centro,
-.panel-lista {
-  padding: var(--s3);
+.dato {
+  padding: 0 var(--s3) var(--s3) 0;
 }
 
-.panel-lado {
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s4);
-}
-
-.panel-lista {
+.dato + .dato {
+  padding-left: var(--s3);
   border-left: 1px solid var(--line);
-  background: var(--lado);
 }
 
 .dato .valor {
   font-family: var(--titular);
-  font-size: 40px;
+  font-size: 48px;
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1;
 }
 
 .dato .etiqueta {
-  margin-top: 6px;
-  font-size: 13px;
+  margin-top: 8px;
+  font-size: 14px;
   line-height: 1.45;
-  color: var(--ink-3);
+  color: var(--ink-2);
+  max-width: 32ch;
 }
 
-.panel h2,
+/* Bloques de hallazgo (modelo Our World in Data): titular, gráfico, fuentes */
+.bloque {
+  padding-top: var(--s5);
+  max-width: 880px;
+}
+
+.bloque .antetitulo {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+
+.bloque h2 {
+  font-family: var(--titular);
+  font-size: clamp(28px, 3.4vw, 38px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  margin: 0;
+  max-width: 32ch;
+}
+
+.bloque .bajada {
+  margin: var(--s1) 0 var(--s3);
+  font-size: 15px;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.lienzo {
+  border-top: 1px solid var(--line);
+  padding-top: var(--s2);
+}
+
+.fuentes {
+  margin-top: var(--s2);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.fuentes summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 6px 0;
+}
+
+.fuentes p {
+  font-size: 13px;
+  margin: 6px 0;
+  max-width: 70ch;
+}
+
+.fuentes code {
+  font-size: 12px;
+  background: var(--raise);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
 .seccion h2 {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.005em;
   margin: 0;
-}
-
-.panel .bajada {
-  margin: 4px 0 var(--s3);
-  font-size: 13px;
-  color: var(--ink-3);
 }
 
 .nota {
@@ -344,27 +382,27 @@ h2 {
   text-underline-offset: 3px;
 }
 
-/* Lista de procesos, estilo filas de producto */
-.panel-lista ol {
+/* Lista de procesos con enlace a SECOP */
+.lista-procesos {
   list-style: none;
   margin: 0;
   padding: 0;
   border-top: 1px solid var(--line);
 }
 
-.panel-lista li {
+.lista-procesos li {
   margin: 0;
   border-bottom: 1px solid var(--line);
 }
 
-.panel-lista li a {
+.lista-procesos li a {
   display: block;
   padding: 12px 8px;
   margin-inline: -8px;
   border-radius: 6px;
 }
 
-.panel-lista li a:hover {
+.lista-procesos li a:hover {
   background: var(--raise);
 }
 
@@ -396,7 +434,7 @@ h2 {
   color: var(--ink-3);
 }
 
-.panel-lista li a:hover .fila-abajo {
+.lista-procesos li a:hover .fila-abajo {
   color: var(--ink-2);
 }
 
@@ -436,10 +474,6 @@ h2 {
 .segmentos button:focus-visible {
   outline: 2px solid var(--ink-2);
   outline-offset: 1px;
-}
-
-.panel-barra {
-  align-items: center;
 }
 
 .cabeza {
@@ -533,17 +567,6 @@ svg text {
 }
 
 /* Tablet y celular */
-@media (max-width: 1100px) {
-  .panel-cuerpo {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-  .panel-lista {
-    grid-column: 1 / -1;
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
-}
-
 @media (max-width: 720px) {
   #observablehq-main,
   #observablehq-footer {
@@ -555,38 +578,30 @@ svg text {
   .top nav a:not(.boton) {
     display: none;
   }
-  .escena {
-    margin-inline: 0;
-    padding-inline: 0;
-    padding-bottom: var(--s5);
-  }
   .hero {
     padding-block: var(--s5) var(--s4);
   }
-  .hero-pie {
-    flex-direction: column;
-    gap: var(--s2);
-  }
-  .panel-cuerpo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .panel-lado {
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s3);
-  }
-  .panel-lado .dato:last-child {
-    grid-column: 1 / -1;
-  }
-  .panel-barra {
+  .cifras-barra {
     flex-wrap: wrap;
-    gap: var(--s1);
   }
-  .panel-barra .segmentos {
+  .cifras-barra .segmentos {
     max-width: 100%;
     overflow-x: auto;
+  }
+  .cifras-fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dato + .dato {
+    padding-left: 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding-top: var(--s3);
+  }
+  .dato .valor {
+    font-size: 40px;
+  }
+  .cabeza {
+    flex-direction: column;
   }
 }
 
@@ -606,7 +621,7 @@ svg text {
   animation: subir 0.7s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.escena {
+.cifras {
   animation: subir 0.9s 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
