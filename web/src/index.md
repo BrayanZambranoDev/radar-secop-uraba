@@ -6,6 +6,7 @@ title: Radar SECOP Urabá
 const directa = FileAttachment("data/contratacion_directa.json").json();
 const oferente = FileAttachment("data/un_solo_oferente.json").json();
 const meta = FileAttachment("data/meta.json").json();
+const uraba = FileAttachment("data/uraba_municipios.geojson").json(); // límites DANE, MGN 2025
 ```
 
 ```js
@@ -79,6 +80,58 @@ const tituloShare = shareDirecto(directa.filter((d) => d.anio === ANIO_TITULAR))
 const altos = directa
   .filter((d) => d.anio === ANIO_TITULAR && d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR && d.pct_valor_directo > 2 / 3)
   .map((d) => nombre(d.ciudad));
+// Mapa de la portada: misma regla de color que el gráfico (bermellón = 50 % o más directo).
+// Etiquetas en una columna a la derecha con línea guía (los municipios del eje bananero son pequeños y juntos).
+function mapaUraba(anioMapa, ancho) {
+  const datos = new Map(
+    directa
+      .filter((d) => d.anio === anioMapa && d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR)
+      .map((d) => [nombre(d.ciudad), d.pct_valor_directo ?? 0])
+  );
+  const estado = (m) => (!datos.has(m) ? "pocos" : datos.get(m) >= 0.5 ? "alto" : "bajo");
+  const relleno = {alto: "var(--accent)", bajo: "var(--bar)", pocos: "var(--pocos)"};
+
+  const SEP = 36; // alto de cada etiqueta (dos líneas) más aire
+  const alto = Math.max(Math.round(ancho * 1.2), uraba.features.length * SEP + 24);
+  const columna = Math.min(150, ancho * 0.4); // ancho de la columna de etiquetas
+  const proy = d3.geoMercator().fitExtent([[4, 8], [ancho - columna - 16, alto - 8]], uraba);
+  const camino = d3.geoPath(proy);
+
+  // Posición de cada etiqueta: a la altura de su municipio, separadas al menos SEP px.
+  const etiquetas = uraba.features
+    .map((f) => ({f, m: f.properties.municipio, c: camino.centroid(f)}))
+    .sort((a, b) => a.c[1] - b.c[1]);
+  let ultimo = -Infinity;
+  for (const e of etiquetas) e.y = ultimo = Math.max(e.c[1], ultimo + SEP);
+  const exceso = ultimo - (alto - 14);
+  if (exceso > 0) for (const e of etiquetas) e.y -= exceso;
+  // Si al subir alguna quedó encima de la anterior, se reparten de nuevo desde arriba.
+  for (let k = 1; k < etiquetas.length; k++) etiquetas[k].y = Math.max(etiquetas[k].y, etiquetas[k - 1].y + SEP);
+  const xEtiqueta = ancho - columna;
+
+  const svg = d3.create("svg").attr("viewBox", [0, 0, ancho, alto]).attr("width", ancho).attr("height", alto)
+    .attr("role", "img").attr("aria-label", `Mapa de Urabá: contratación directa por municipio en ${anioMapa}`);
+  svg.append("g").selectAll("path").data(uraba.features).join("path")
+    .attr("d", camino).attr("fill", (f) => relleno[estado(f.properties.municipio)])
+    .attr("stroke", "var(--bg)").attr("stroke-width", 1.5)
+    .append("title").text((f) => {
+      const m = f.properties.municipio;
+      return datos.has(m) ? `${m}: ${pct(datos.get(m))} directo` : `${m}: muy pocos contratos para comparar`;
+    });
+  const g = svg.append("g").attr("font-size", 12);
+  g.selectAll("path").data(etiquetas).join("path")
+    .attr("d", (e) => `M${e.c[0]},${e.c[1]}H${(e.c[0] + xEtiqueta) / 2}L${xEtiqueta - 6},${e.y}`)
+    .attr("fill", "none").attr("stroke", "var(--line-2)").attr("stroke-width", 1);
+  g.selectAll("circle").data(etiquetas).join("circle")
+    .attr("cx", (e) => e.c[0]).attr("cy", (e) => e.c[1]).attr("r", 2).attr("fill", "var(--ink)");
+  const t = g.selectAll("text").data(etiquetas).join("text").attr("x", xEtiqueta).attr("y", (e) => e.y).attr("dy", "0.32em");
+  t.append("tspan").attr("fill", "var(--ink)").attr("font-weight", 600).text((e) => e.m);
+  t.append("tspan").attr("x", xEtiqueta).attr("dy", "1.2em").attr("fill", (e) => (estado(e.m) === "alto" ? "var(--accent)" : "var(--ink-3)"))
+    .attr("font-weight", (e) => (estado(e.m) === "alto" ? 600 : 400))
+    .text((e) => (datos.has(e.m) ? `${pct(datos.get(e.m))} directo` : "pocos contratos"));
+  return svg.node();
+}
+
 const controlAnio = segmentos(ANIOS, ANIO_TITULAR, "Año");
 const controlVista = segmentos(["Gráfico", "Tabla"], "Gráfico", "Vista");
 ```
@@ -133,9 +186,20 @@ const csvUnSolo = unSolo.map((d) => ({
 </header>
 
 <section class="hero">
+  <div class="hero-texto">
   <h1>${fmt.format(tituloShare * 100)} de cada 100 pesos contratados en Urabá se entregaron de forma directa</h1>
   <p class="contexto">En Colombia, la regla general es que las entidades públicas escojan a sus contratistas en procesos donde compiten varios oferentes. La contratación directa es la excepción, y la ley dice en qué casos se permite. En Urabá, en ${ANIO_TITULAR}, esa excepción se llevó casi la mitad de la plata${altos.length ? `; en ${lista(altos)} pasó de dos terceras partes` : ""}. Las cifras no incluyen la prestación de servicios.</p>
   <p class="firma">Por Brayan Zambrano · Actualizado el ${fecha(meta.construido)} · Datos de SECOP II con corte al ${CORTE} · <a href="#metodo">Cómo se mide</a></p>
+  </div>
+  <figure class="hero-mapa">
+    ${resize((ancho) => mapaUraba(ANIO_TITULAR, Math.min(ancho, 460)))}
+    <figcaption>
+      <span class="clave"><i style="background: var(--accent)"></i>50 % o más directo</span>
+      <span class="clave"><i style="background: var(--bar)"></i>Menos de 50 %</span>
+      <span class="clave"><i style="background: var(--pocos)"></i>Muy pocos contratos</span>
+      <span class="fuente-mapa">Contratación directa sin prestación de servicios, ${ANIO_TITULAR}. Límites: DANE, MGN 2025.</span>
+    </figcaption>
+  </figure>
 </section>
 
 <div class="escena">
@@ -225,5 +289,5 @@ display(
   <h2>Método</h2>
   <p>Se toman los contratos de SECOP II de todas las entidades públicas con sede en los 11 municipios de Urabá, desde 2021 (antes casi no se publicaba en SECOP II). La contratación directa se mide sin la prestación de servicios, porque esa casi siempre se contrata de forma directa y taparía lo demás. La contratación directa es legal en los casos que define la ley: el indicador muestra cuánto pesa, no si cada contrato está bien o mal hecho.</p>
   <p>Un proceso competitivo tiene un solo oferente cuando solo una empresa presentó oferta. Los nombres de personas naturales no se publican. ${ANIOS.at(-1)} va hasta el ${CORTE}.</p>
-  <p class="nota">Datos: <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Contratos-Electr-nicos/jbjy-vk9h">SECOP II, Contratos Electrónicos</a> y <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Procesos-de-Contrataci-n/p6dx-8zbt">SECOP II, Procesos de Contratación</a>, Colombia Compra Eficiente, licencia CC BY-SA 4.0.</p>
+  <p class="nota">Datos: <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Contratos-Electr-nicos/jbjy-vk9h">SECOP II, Contratos Electrónicos</a> y <a href="https://www.datos.gov.co/Gastos-Gubernamentales/SECOP-II-Procesos-de-Contrataci-n/p6dx-8zbt">SECOP II, Procesos de Contratación</a>, Colombia Compra Eficiente, licencia CC BY-SA 4.0. Límites municipales: <a href="https://geoportal.dane.gov.co/">DANE, Marco Geoestadístico Nacional 2025</a>.</p>
 </section>
