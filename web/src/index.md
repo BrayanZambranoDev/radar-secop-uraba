@@ -75,7 +75,7 @@ function enlaceCSV(filas, archivo) {
   const celda = (v) => (typeof v === "string" && /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v ?? "");
   const texto = [cols.join(","), ...filas.map((f) => cols.map((c) => celda(f[c])).join(","))].join("\n");
   const url = URL.createObjectURL(new Blob(["﻿" + texto], {type: "text/csv;charset=utf-8"}));
-  return html`<a class="accion" href=${url} download=${archivo}>Descargar CSV</a>`;
+  return html`<a class="accion" href=${url} download=${archivo}><span class="ico ico-descarga" aria-hidden="true"></span>Descargar CSV</a>`;
 }
 
 const tituloShare = shareDirecto(directa.filter((d) => d.anio === ANIO_TITULAR));
@@ -220,7 +220,7 @@ const csvUnSolo = unSolo.map((d) => ({
 ```
 
 <header class="top">
-  <a class="marca" href="./">Radar SECOP Urabá</a>
+  <a class="marca" href="./"><svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="3" height="7"/><rect x="6.5" y="5" width="3" height="10"/><rect class="logo-alerta" x="12" y="1" width="3" height="14"/></svg>Radar SECOP Urabá</a>
   <nav>
     <a href="#directa">Contratación directa</a>
     <a href="#oferente">Un solo oferente</a>
