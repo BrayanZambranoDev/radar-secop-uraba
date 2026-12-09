@@ -20,9 +20,17 @@ def es_empresa(tipodoc: pl.Expr, documento: pl.Expr) -> pl.Expr:
 
 
 def nombres_de_personas(silver: pl.DataFrame) -> pl.Series:
-    """Nombres de proveedor que alguna vez aparecen como persona natural."""
+    """Nombres de proveedor que aparecen como persona natural y nunca con NIT de empresa.
+
+    Si un nombre también aparece con NIT de empresa, el registro como persona es un
+    error de digitación en SECOP (pasa, por ejemplo, con una alcaldía registrada una
+    vez con "Cédula de Ciudadanía"), así que se trata como empresa.
+    """
+    empresa = es_empresa(pl.col("tipodocproveedor"), pl.col("documento_proveedor"))
+    nombre = pl.col("proveedor_adjudicado")
+    empresas = silver.filter(empresa).get_column("proveedor_adjudicado").unique()
     return (
-        silver.filter(~es_empresa(pl.col("tipodocproveedor"), pl.col("documento_proveedor")))
+        silver.filter(~empresa & ~nombre.is_in(empresas.implode()))
         .get_column("proveedor_adjudicado")
         .unique()
     )

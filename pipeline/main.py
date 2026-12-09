@@ -1,5 +1,6 @@
 """Orquesta el pipeline: bronze -> silver -> gold -> MySQL (contratos, facturas y procesos)."""
 
+import argparse
 import logging
 import sys
 
@@ -25,8 +26,12 @@ def copiar_a_mysql(log: logging.Logger) -> None:
         notificar("Radar SECOP: MySQL sin actualizar", "¿Docker está abierto? El gold sí quedó.")
 
 
-def main() -> None:
-    """Carga completa la primera vez; después solo lo nuevo o actualizado."""
+def main(con_mysql: bool = True) -> None:
+    """Carga completa la primera vez; después solo lo nuevo o actualizado.
+
+    En GitHub Actions corre sin MySQL (no hay base allá): solo hasta el gold,
+    que es lo que usa la web.
+    """
     log = configurar_log()
     log.info("===== Inicio =====")
     try:
@@ -37,7 +42,8 @@ def main() -> None:
         transformar_facturas(extraer_facturas())
         transformar_procesos(extraer_procesos())
         cargar_gold_procesos()
-        copiar_a_mysql(log)
+        if con_mysql:
+            copiar_a_mysql(log)
     except Exception as error:
         log.exception("El pipeline falló")
         notificar("Radar SECOP: falló el pipeline", f"{error}. Revisa {LOG.name}")
@@ -46,4 +52,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Pipeline del radar SECOP Urabá")
+    parser.add_argument("--sin-mysql", action="store_true", help="no copiar el gold a MySQL")
+    main(con_mysql=not parser.parse_args().sin_mysql)

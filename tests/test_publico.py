@@ -26,3 +26,32 @@ def test_enmascarar_conserva_filas_y_cifras():
 def test_enmascarar_sin_columna_proveedor_no_cambia():
     tabla = pl.DataFrame({"ciudad": ["Turbo"]})
     assert enmascarar(tabla, pl.Series(["X"])).equals(tabla)
+
+
+def test_nombres_expuestos_proveedor_y_texto_libre():
+    from revisar_publicacion import nombres_expuestos
+
+    personas = {"JUAN PEREZ GOMEZ", "ANA RUIZ", "Persona natural"}
+    registros = [
+        {"proveedor_adjudicado": "ANA RUIZ"},
+        {"proveedor_adjudicado": ETIQUETA, "objeto_del_contrato": "APOYO A JUAN PEREZ GOMEZ EN"},
+        {"nombre_del_procedimiento": "A TRAVES DE UNA PERSONA NATURAL O JURIDICA"},
+    ]
+    assert nombres_expuestos(registros, personas) == ["ANA RUIZ", "JUAN PEREZ GOMEZ"]
+
+
+def test_nombres_expuestos_sin_personas():
+    from revisar_publicacion import nombres_expuestos
+
+    assert nombres_expuestos([{"proveedor_adjudicado": "EMPRESA SAS"}], {"ANA RUIZ"}) == []
+
+
+def test_error_de_digitacion_no_vuelve_persona_a_una_empresa():
+    silver = pl.DataFrame(
+        {
+            "tipodocproveedor": ["NIT", "Cédula de Ciudadanía", "Cédula de Ciudadanía"],
+            "documento_proveedor": ["890981000", "123456789", "1045000111"],
+            "proveedor_adjudicado": ["ALCALDIA X", "ALCALDIA X", "PEDRO PEREZ"],
+        }
+    )
+    assert nombres_de_personas(silver).to_list() == ["PEDRO PEREZ"]
