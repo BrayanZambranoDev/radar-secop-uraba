@@ -296,6 +296,7 @@ display(
               insetTop: 10,
               insetBottom: 10,
               rx: 2,
+              tip: true,
               title: (d) => `${d.municipio}: ${pct(d.pct)} del valor (${fmt.format(d.contratos)} contratos)`
             }),
             Plot.text(porMunicipio, {x: "pct", y: "municipio", text: (d) => pct(d.pct), textAnchor: "start", dx: 8, fill: "var(--ink)"})

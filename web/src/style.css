@@ -19,6 +19,7 @@
   --ink-2: light-dark(oklch(0.4 0.012 var(--tono)), oklch(0.76 0.012 var(--tono)));
   --ink-3: light-dark(oklch(0.5 0.012 var(--tono)), oklch(0.6 0.012 var(--tono)));
   --accent: light-dark(oklch(0.62 0.2 var(--acento-h)), oklch(0.7 0.19 var(--acento-h)));
+  --accent-texto: light-dark(oklch(0.54 0.18 var(--acento-h)), oklch(0.72 0.17 var(--acento-h)));
   --bar: light-dark(oklch(0.8 0.01 var(--tono)), oklch(0.42 0.02 var(--tono)));
   --track: light-dark(oklch(0.95 0.004 var(--tono)), oklch(0.225 var(--tinte) var(--tono)));
   --pocos: light-dark(oklch(0.93 0.005 var(--tono)), oklch(0.3 0.012 var(--tono))); /* municipios sin datos comparables */
@@ -90,7 +91,7 @@ h2 {
   margin-inline: calc(50% - 50vw);
   padding-inline: calc(50vw - 50%);
   border-bottom: 3px solid var(--ink); /* filete de periódico */
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .top .marca,
@@ -159,7 +160,7 @@ h2 {
   gap: var(--s3);
   margin-top: var(--s4);
   color: var(--ink-2);
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .hero-pie p {
@@ -195,7 +196,7 @@ h2 {
   flex-wrap: wrap;
   gap: 6px var(--s2);
   margin-top: var(--s1);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -259,11 +260,9 @@ h2 {
   justify-content: space-between;
   align-items: center;
   gap: var(--s2);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-2);
+  color: var(--ink);
 }
 
 .cifras-fila {
@@ -292,7 +291,7 @@ h2 {
 
 .dato .etiqueta {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
   color: var(--ink-2);
   max-width: 32ch;
@@ -305,17 +304,15 @@ h2 {
 }
 
 .bloque .antetitulo {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent);
+  color: var(--accent-texto);
   margin: 0 0 6px;
 }
 
 .bloque h2 {
   font-family: var(--titular);
-  font-size: clamp(28px, 3.4vw, 38px);
+  font-size: clamp(28px, 3.4vw, 36px);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: -0.01em;
@@ -355,7 +352,7 @@ h2 {
 }
 
 .fuentes code {
-  font-size: 12px;
+  font-size: 13px;
   background: var(--raise);
   padding: 1px 4px;
   border-radius: 3px;
@@ -410,7 +407,7 @@ h2 {
   display: flex;
   justify-content: space-between;
   gap: var(--s2);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -430,7 +427,7 @@ h2 {
 .fila-abajo {
   display: block;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -450,7 +447,7 @@ h2 {
 
 .segmentos button {
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--ink-3);
   background: none;
@@ -492,7 +489,7 @@ h2 {
   margin-top: var(--s2);
   padding-top: var(--s2);
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -552,14 +549,14 @@ h2 {
 
 .seccion h2 {
   font-family: var(--titular);
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 800;
   margin-bottom: var(--s2);
 }
 
 .seccion p {
   color: var(--ink-2);
-  font-size: 16px;
+  font-size: 15px;
 }
 
 svg text {
@@ -605,33 +602,6 @@ svg text {
   }
 }
 
-/* Movimiento: entrada suave, una sola vez. Se apaga si el usuario lo pide. */
-@keyframes subir {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-
-.hero h1 {
-  animation: subir 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.hero-pie {
-  animation: subir 0.7s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.cifras {
-  animation: subir 0.9s 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
 /* Logo e íconos: un solo trazo (1,75 px), color del texto, sin adornos */
 .marca {
   display: inline-flex;
@@ -671,4 +641,9 @@ a[href^="https://"]:not(.boton):not(.marca):not(.lista-procesos a)::after,
   --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 16 16 8M9 8h7v7'/%3E%3C/svg%3E");
   content: "";
   margin-left: 2px;
+}
+
+strong,
+b {
+  font-weight: 600;
 }
