@@ -1,0 +1,13 @@
+{
+  "name": "radar-secop-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "observable preview",
+    "build": "observable build && node -e \"require('fs').copyFileSync('src/og.png','dist/og.png')\"",
+    "clean": "rimraf src/.observablehq/cache"
+  },
+  "devDependencies": {
+    "@observablehq/framework": "^1.13.4"
+  }
+}
