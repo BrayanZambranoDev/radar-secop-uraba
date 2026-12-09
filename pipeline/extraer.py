@@ -36,10 +36,17 @@ def pedir(params: dict) -> list[dict]:
 
 
 def armar_filtro(desde: datetime | None) -> str:
-    """Filtro completo, o solo lo actualizado desde la última carga."""
+    """Filtro completo, o solo lo actualizado desde la última carga.
+
+    Los contratos nuevos llegan de SECOP con ultima_actualizacion vacía, y un vacío
+    nunca cumple el >=. Por eso también se piden siempre los que no tienen fecha.
+    """
     if desde is None:
         return FILTRO_URABA
-    return f"{FILTRO_URABA} AND ultima_actualizacion >= '{desde:%Y-%m-%dT%H:%M:%S}'"
+    return (
+        f"{FILTRO_URABA} AND (ultima_actualizacion >= '{desde:%Y-%m-%dT%H:%M:%S}' "
+        "OR ultima_actualizacion IS NULL)"
+    )
 
 
 def extraer(desde: datetime | None = None, base: Path = BRONZE) -> Path | None:

@@ -45,7 +45,8 @@ def transformar(carpeta: Path) -> None:
 
     silver = (
         pl.concat(partes, how="diagonal_relaxed")
-        .sort("ultima_actualizacion", nulls_last=False)
+        # maintain_order: entre dos versiones sin fecha gana la que llegó después (la nueva).
+        .sort("ultima_actualizacion", nulls_last=False, maintain_order=True)
         .unique(subset="id_contrato", keep="last", maintain_order=True)
         .collect()
     )
