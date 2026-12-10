@@ -14,6 +14,7 @@ from cargar_gold import (
     CONSULTAS_PROCESOS,
     MIN_CONTRATOS_COMPARABLE,
     MIN_CONTRATOS_UMBRAL,
+    MIN_PROCESOS_COMPARABLE,
 )
 
 COLUMNAS = {
@@ -21,6 +22,7 @@ COLUMNAS = {
     "ciudad": "VARCHAR",
     "nit_entidad": "VARCHAR",
     "nombre_entidad": "VARCHAR",
+    "tipodocproveedor": "VARCHAR",
     "documento_proveedor": "VARCHAR",
     "proveedor_adjudicado": "VARCHAR",
     "modalidad_de_contratacion": "VARCHAR",
@@ -36,6 +38,7 @@ BASE = {
     "ciudad": "Municipio A",
     "nit_entidad": "E1",
     "nombre_entidad": "Entidad de prueba",
+    "tipodocproveedor": "NIT",
     "documento_proveedor": "P1",
     "proveedor_adjudicado": "Proveedor 1",
     "modalidad_de_contratacion": "Licitación pública",
@@ -111,6 +114,9 @@ def test_partidos_detecta_dos_contratos_que_juntos_pasan_el_umbral():
     assert fila["valor_en_ventana"] == 12 * MILLON
     assert fila["umbral"] == 10 * MILLON
     assert fila["veces_el_umbral"] == pytest.approx(1.2)
+    assert fila["anio"] == 2025
+    assert fila["hasta"] == date(2025, 5, 20)
+    assert len(fila["enlaces"]) == 2
 
 
 def test_partidos_ignora_contratos_separados_mas_de_90_dias():
@@ -194,7 +200,11 @@ def test_directa_sin_contratos_comparables_da_null_y_no_nan():
 
 def test_concentracion_deja_los_10_mas_grandes_por_municipio():
     contratos = [
-        contrato(proveedor_adjudicado=f"Proveedor {i}", valor_del_contrato=(i + 1) * MILLON)
+        contrato(
+            proveedor_adjudicado=f"Proveedor {i}",
+            documento_proveedor=f"90000000{i:02d}"[-9:],
+            valor_del_contrato=(i + 1) * MILLON,
+        )
         for i in range(12)
     ]
     resultado = correr("concentracion_proveedores", contratos)
@@ -207,9 +217,58 @@ def test_concentracion_deja_los_10_mas_grandes_por_municipio():
     assert primero["participacion"] == pytest.approx(12 / 78)
 
 
-def test_concentracion_municipio_sin_plata_da_null_y_no_nan():
-    resultado = correr("concentracion_proveedores", [contrato(valor_del_contrato=0.0)])
-    assert resultado[0]["participacion"] is None
+def test_concentracion_junta_al_proveedor_por_documento_y_no_por_nombre():
+    # SECOP escribe el mismo NIT con y sin dígito de verificación y con nombres distintos
+    contratos = [
+        contrato(proveedor_adjudicado="ACME S.A.S", documento_proveedor="900123456"),
+        contrato(proveedor_adjudicado="ACME SAS", documento_proveedor="900.123.456-7"),
+        contrato(proveedor_adjudicado="Otro", documento_proveedor="900999999"),
+    ]
+    resultado = correr("concentracion_proveedores", contratos)
+
+    assert resultado[0]["contratos"] == 2
+    assert resultado[0]["participacion"] == pytest.approx(2 / 3)
+
+
+def test_concentracion_deja_fuera_a_las_entidades_publicas():
+    contratos = [
+        contrato(documento_proveedor="900000001", valor_del_contrato=10 * MILLON),
+        # Interadministrativo: entre entidades, no compite en el mercado
+        contrato(
+            documento_proveedor="900000002", objeto_del_contrato="Contrato interadministrativo"
+        ),
+        # Su NIT también contrata en Urabá (aparece como entidad en el silver)
+        contrato(documento_proveedor="800000009", nit_entidad="800000009"),
+        # Pública de afuera, por nombre
+        contrato(proveedor_adjudicado="E.S.E. Hospital de prueba", documento_proveedor="900000003"),
+    ]
+    resultado = correr("concentracion_proveedores", contratos)
+
+    assert len(resultado) == 1
+    assert resultado[0]["participacion"] == 1
+
+
+def test_concentracion_separa_los_anios():
+    contratos = [
+        contrato(documento_proveedor="900000001"),
+        contrato(documento_proveedor="900000001", fecha_de_firma=date(2024, 5, 1)),
+    ]
+    assert {f["anio"] for f in correr("concentracion_proveedores", contratos)} == {2024, 2025}
+
+
+def test_resumen_de_concentracion_calcula_cuotas_y_hhi():
+    contratos = [
+        contrato(documento_proveedor="900000001", valor_del_contrato=60 * MILLON),
+        contrato(documento_proveedor="900000002", valor_del_contrato=30 * MILLON),
+        contrato(documento_proveedor="900000003", valor_del_contrato=10 * MILLON),
+    ]
+    (fila,) = correr("concentracion_por_municipio", contratos)
+
+    assert fila["proveedores"] == 3
+    assert fila["cuota_primero"] == pytest.approx(0.6)
+    assert fila["cuota_tres_primeros"] == pytest.approx(1.0)
+    assert fila["hhi"] == pytest.approx(0.36 + 0.09 + 0.01)
+    assert fila["comparable"] is False  # 3 contratos: muy pocos
 
 
 # ---------- Un solo oferente (procesos) ----------
@@ -249,7 +308,7 @@ def proceso(**cambios) -> dict:
     return {**PROCESO_BASE, **cambios}
 
 
-def correr_procesos(procesos: list[dict]) -> list[dict]:
+def correr_procesos(procesos: list[dict], consulta: str = "un_solo_oferente") -> list[dict]:
     """Igual que correr(), pero con la tabla "procesos"."""
     con = duckdb.connect()
     columnas = ", ".join(f"{c} {t}" for c, t in COLUMNAS_PROCESOS.items())
@@ -258,7 +317,7 @@ def correr_procesos(procesos: list[dict]) -> list[dict]:
     con.executemany(
         f"INSERT INTO procesos VALUES ({', '.join('?' * len(COLUMNAS_PROCESOS))})", filas
     )
-    cursor = con.execute(CONSULTAS_PROCESOS["un_solo_oferente"])
+    cursor = con.execute(CONSULTAS_PROCESOS[consulta])
     nombres = [d[0] for d in cursor.description]
     return [dict(zip(nombres, f, strict=True)) for f in cursor.fetchall()]
 
@@ -342,3 +401,57 @@ def test_regimen_especial_dominante_no_es_comparable():
 
     assert fila["pct_valor_directo"] == 0
     assert fila["comparable"] is False
+
+
+def test_directa_por_entidad_separa_cada_entidad():
+    contratos = [
+        contrato(modalidad_de_contratacion="Contratación directa", valor_del_contrato=40 * MILLON),
+        contrato(valor_del_contrato=60 * MILLON),
+        contrato(
+            nit_entidad="E2",
+            nombre_entidad="Hospital de prueba",
+            modalidad_de_contratacion="Contratación directa",
+            valor_del_contrato=10 * MILLON,
+        ),
+    ]
+    filas = {f["nit_entidad"]: f for f in correr("directa_por_entidad", contratos)}
+
+    assert filas["E1"]["pct_valor_directo"] == pytest.approx(0.4)
+    assert filas["E2"]["pct_valor_directo"] == pytest.approx(1.0)
+    assert filas["E2"]["entidad"] == "Hospital de prueba"
+
+
+def test_directa_por_entidad_no_junta_entidades_con_el_mismo_nit():
+    # Alcaldía y personería de un municipio comparten NIT en SECOP
+    contratos = [
+        contrato(nombre_entidad="Municipio de prueba", valor_del_contrato=90 * MILLON),
+        contrato(nombre_entidad="Personería de prueba", valor_del_contrato=1 * MILLON),
+    ]
+    entidades = {f["entidad"] for f in correr("directa_por_entidad", contratos)}
+
+    assert entidades == {"Municipio de prueba", "Personería de prueba"}
+
+
+# ---------- Un solo oferente por municipio ----------
+
+
+def test_oferente_por_municipio_cuenta_y_no_mezcla_inconsistentes():
+    procesos = [
+        proceso(proveedores_unicos_con=1, valor_total_adjudicacion=30 * MILLON),
+        proceso(proveedores_unicos_con=3),
+        proceso(proveedores_unicos_con=0),  # dato inconsistente: no cuenta
+    ]
+    (fila,) = correr_procesos(procesos, "oferente_por_municipio")
+
+    assert fila["procesos"] == 2
+    assert fila["pct_un_solo"] == pytest.approx(0.5)
+    assert fila["valor_un_solo"] == pytest.approx(30 * MILLON)
+
+
+def test_oferente_por_municipio_con_pocos_procesos_no_es_comparable():
+    pocos = [proceso(proveedores_unicos_con=1)] * (MIN_PROCESOS_COMPARABLE - 1)
+    (fila,) = correr_procesos(pocos, "oferente_por_municipio")
+    assert fila["comparable"] is False
+
+    (fila,) = correr_procesos([*pocos, proceso()], "oferente_por_municipio")
+    assert fila["comparable"] is True

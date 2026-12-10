@@ -9,6 +9,7 @@ import logging
 
 import duckdb
 
+from caja_negra import TIPO_POR_NIT
 from config import GOLD, SILVER, SILVER_PROCESOS
 
 log = logging.getLogger("secop")
@@ -30,23 +31,79 @@ MAX_REGIMEN = 0.5
 # Contratos entre entidades públicas: no son fraccionamiento.
 ES_INTERADMINISTRATIVO = "regexp_matches(lower(c.objeto_del_contrato), 'inter[ -]?administrativ')"
 
-CONSULTAS = {
-    # 1. Qué proveedores se llevan más plata en cada municipio
-    "concentracion_proveedores": """
-        WITH por_proveedor AS (
-            SELECT ciudad, proveedor_adjudicado,
-                   COUNT(*) AS contratos,
-                   SUM(valor_del_contrato) AS valor_total
-            FROM silver
-            GROUP BY ciudad, proveedor_adjudicado
-        )
+# Base de la concentración. Fuera los contratos entre entidades públicas: no compiten
+# en el mercado y llenarían los primeros puestos (empresas de desarrollo, institutos).
+# Fuera también los proveedores cuyo NIT contrata en Urabá (alcaldías, hospitales).
+# El proveedor se agrupa por documento y no por nombre, que SECOP escribe de varias formas;
+# el NIT pierde el dígito de verificación si viene pegado. El documento no sale del gold.
+# Entidades públicas de fuera de Urabá que no se delatan por NIT (no contratan aquí).
+PROVEEDOR_PUBLICO = (
+    r"instituto para el desarrollo de antioquia|\bidea\b|gobernaci|departamento de antioquia"
+    r"|\be\.?s\.?e\b|universidad de antioquia|empresas p[uú]blicas de|^municipio de|^alcald"
+    r"|asociaci[oó]n de municipios|empresa industrial y comercial"
+    r"|servicios p[uú]blicos del municipio"
+    r"|empresa social del estado|desarrollo urbano|cabildo|resguardo"
+)
+# Las públicas que el nombre no delata, ya clasificadas a mano para la caja negra
+# (todas menos los privados): ASOMUDACAR, EMPAPA, EPM, Universidad de Antioquia...
+NITS_PUBLICOS = ", ".join(f"'{nit}'" for nit, tipo in TIPO_POR_NIT.items() if tipo != "d")
+_DIGITOS = "regexp_replace(documento_proveedor, '[^0-9]', '', 'g')"
+CONCENTRACION_BASE = f"""
+    contratos_privados AS (
+        SELECT ciudad, YEAR(fecha_de_firma) AS anio, proveedor_adjudicado, valor_del_contrato,
+               CASE WHEN tipodocproveedor = 'NIT' AND length({_DIGITOS}) = 10
+                    THEN left({_DIGITOS}, 9)
+                    ELSE COALESCE(NULLIF({_DIGITOS}, ''), proveedor_adjudicado)
+               END AS documento
+        FROM silver
+        WHERE fecha_de_firma IS NOT NULL
+          AND valor_del_contrato > 0
+          AND NOT regexp_matches(lower(objeto_del_contrato), 'inter[ -]?administrativ')
+          AND NOT regexp_matches(lower(proveedor_adjudicado), '{PROVEEDOR_PUBLICO}')
+    ),
+    por_proveedor AS (
+        SELECT ciudad, anio, documento,
+               MODE(proveedor_adjudicado) AS proveedor_adjudicado,
+               COUNT(*) AS contratos,
+               SUM(valor_del_contrato) AS valor_total
+        FROM contratos_privados
+        WHERE documento NOT IN (SELECT nit_entidad FROM silver WHERE nit_entidad IS NOT NULL)
+          AND documento NOT IN ({NITS_PUBLICOS})
+        GROUP BY ciudad, anio, documento
+    ),
+    con_cuota AS (
         SELECT *,
-               valor_total / NULLIF(SUM(valor_total) OVER (PARTITION BY ciudad), 0)
-                   AS participacion,
-               RANK() OVER (PARTITION BY ciudad ORDER BY valor_total DESC) AS puesto
+               valor_total / SUM(valor_total) OVER (PARTITION BY ciudad, anio) AS participacion,
+               RANK() OVER (PARTITION BY ciudad, anio ORDER BY valor_total DESC) AS puesto
         FROM por_proveedor
-        QUALIFY puesto <= 10
-        ORDER BY ciudad, puesto
+    )
+"""
+
+CONSULTAS = {
+    # 1. Qué proveedores se llevan más plata en cada municipio y año
+    "concentracion_proveedores": f"""
+        WITH {CONCENTRACION_BASE}
+        SELECT ciudad, anio, proveedor_adjudicado, contratos, valor_total, participacion, puesto
+        FROM con_cuota
+        WHERE puesto <= 10
+        ORDER BY ciudad, anio, puesto
+    """,
+    # 1b. Resumen por municipio y año: cuánto se lleva el primero, los tres primeros
+    #     y el índice Herfindahl-Hirschman (suma de cuotas al cuadrado, de 0 a 1).
+    "concentracion_por_municipio": f"""
+        WITH {CONCENTRACION_BASE}
+        SELECT ciudad, anio,
+               SUM(contratos)::INTEGER AS contratos,
+               COUNT(*) AS proveedores,
+               SUM(valor_total) AS valor_total,
+               MAX(participacion) AS cuota_primero,
+               SUM(participacion) FILTER (WHERE puesto <= 3) AS cuota_tres_primeros,
+               SUM(participacion * participacion) AS hhi,
+               (SUM(contratos) >= {MIN_CONTRATOS_COMPARABLE}
+                AND SUM(valor_total) >= {MIN_VALOR_COMPARABLE}) AS comparable
+        FROM con_cuota
+        GROUP BY ciudad, anio
+        ORDER BY ciudad, anio
     """,
     # 2. Contratos que valen mucho más que el promedio de los de su mismo tipo
     "contratos_inflados": """
@@ -101,6 +158,26 @@ CONSULTAS = {
         GROUP BY ciudad, anio
         ORDER BY ciudad, anio
     """,
+    # 4b. Lo mismo, por entidad: qué alcaldía, hospital o colegio contrata más a dedo
+    "directa_por_entidad": f"""
+        SELECT ciudad,
+               YEAR(fecha_de_firma) AS anio,
+               nit_entidad,
+               nombre_entidad AS entidad,
+               COUNT(*) AS contratos,
+               SUM(valor_del_contrato) FILTER (WHERE NOT {ES_PRESTACION}) AS valor_sin_prestacion,
+               COALESCE(SUM(valor_del_contrato)
+                        FILTER (WHERE {ES_DIRECTA} AND NOT {ES_PRESTACION}), 0)
+                   AS valor_directo_sin_prestacion,
+               COUNT(*) FILTER (WHERE {ES_DIRECTA} AND NOT {ES_PRESTACION})
+                   AS contratos_directos_sin_prestacion,
+               valor_directo_sin_prestacion / NULLIF(valor_sin_prestacion, 0) AS pct_valor_directo
+        FROM silver
+        WHERE fecha_de_firma IS NOT NULL
+        -- Por NIT y nombre: alcaldía, concejo y personería comparten el NIT del municipio
+        GROUP BY ciudad, anio, nit_entidad, nombre_entidad
+        ORDER BY ciudad, anio, valor_directo_sin_prestacion DESC
+    """,
     # 5. Contratos partidos: mismo proveedor, mismo tipo, cada uno bajo el umbral,
     #    pero juntos lo pasan en pocos días. El umbral es el contrato de mínima
     #    cuantía más alto de esa entidad en el año (el SECOP no trae su presupuesto).
@@ -126,7 +203,9 @@ CONSULTAS = {
         ventanas AS (
             SELECT *,
                    COUNT(*) OVER w AS contratos_en_ventana,
-                   SUM(valor_del_contrato) OVER w AS valor_en_ventana
+                   SUM(valor_del_contrato) OVER w AS valor_en_ventana,
+                   MAX(fecha_de_firma) OVER w AS hasta,
+                   LIST(urlproceso) OVER w AS enlaces
             FROM bajo_umbral
             WINDOW w AS (
                 -- Con anio: la ventana no cruza de año, porque el umbral cambia cada año
@@ -135,10 +214,10 @@ CONSULTAS = {
                 RANGE BETWEEN CURRENT ROW AND INTERVAL {VENTANA_FRACCIONAMIENTO} FOLLOWING
             )
         )
-        SELECT ciudad, nombre_entidad, proveedor_adjudicado, tipo_de_contrato,
-               fecha_de_firma AS desde, contratos_en_ventana, valor_en_ventana, umbral,
+        SELECT ciudad, anio, nombre_entidad, proveedor_adjudicado, tipo_de_contrato,
+               fecha_de_firma AS desde, hasta, contratos_en_ventana, valor_en_ventana, umbral,
                valor_en_ventana / NULLIF(umbral, 0) AS veces_el_umbral,
-               objeto_del_contrato, urlproceso
+               objeto_del_contrato, urlproceso, enlaces
         FROM ventanas
         WHERE contratos_en_ventana >= 2 AND valor_en_ventana > umbral
         -- Una fila por entidad, proveedor y tipo: la ventana más grave
@@ -161,6 +240,9 @@ ES_COMPETITIVA = (
     " 'licitaci|subasta inversa|menor cuant|nima cuant|concurso de m')"
 )
 
+# Con menos procesos competitivos al año, el porcentaje de un municipio salta demasiado.
+MIN_PROCESOS_COMPARABLE = 20
+
 CONSULTAS_PROCESOS = {
     # 6. Procesos competitivos adjudicados donde solo se presentó un proveedor.
     #    Solo adjudicados: uno abierto todavía puede recibir ofertas. Si dice 0
@@ -179,6 +261,22 @@ CONSULTAS_PROCESOS = {
         FROM procesos
         WHERE adjudicado = 'Si' AND {ES_COMPETITIVA}
         ORDER BY ciudad, anio, entidad
+    """,
+    # 7. Lo mismo resumido por municipio y año, con la regla de comparabilidad.
+    #    Los inconsistentes (0 oferentes y adjudicado) no cuentan ni arriba ni abajo.
+    "oferente_por_municipio": f"""
+        SELECT ciudad_entidad AS ciudad,
+               YEAR(fecha_de_publicacion_del) AS anio,
+               COUNT(*) AS procesos,
+               COUNT(*) FILTER (WHERE proveedores_unicos_con = 1) AS un_solo,
+               un_solo / COUNT(*) AS pct_un_solo,
+               COALESCE(SUM(valor_total_adjudicacion)
+                        FILTER (WHERE proveedores_unicos_con = 1), 0) AS valor_un_solo,
+               COUNT(*) >= {MIN_PROCESOS_COMPARABLE} AS comparable
+        FROM procesos
+        WHERE adjudicado = 'Si' AND {ES_COMPETITIVA} AND proveedores_unicos_con >= 1
+        GROUP BY ciudad, anio
+        ORDER BY ciudad, anio
     """,
 }
 
