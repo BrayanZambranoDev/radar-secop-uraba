@@ -3,6 +3,8 @@ title: Radar SECOP Urabá
 ---
 
 ```js
+import {ANIO_TITULAR, ANIOS, MUNICIPIOS, fmt, pct, millones, milMillones, fecha, entidadLimpia, nombre, suma, lista, shareDirecto, comparable, segmentos, enlaceCSV, URL_WEB, URL_CODIGO, MIN_CONTRATOS, lineaTiempo, comoCitar, encabezado} from "./components/comun.js";
+
 const directa = FileAttachment("data/contratacion_directa.json").json();
 const oferente = FileAttachment("data/un_solo_oferente.json").json();
 const meta = FileAttachment("data/meta.json").json();
@@ -10,71 +12,7 @@ const uraba = FileAttachment("data/uraba_municipios.geojson").json(); // límite
 ```
 
 ```js
-const ANIO_TITULAR = 2025; // último año completo
-const ANIOS = [2021, 2022, 2023, 2024, 2025, 2026]; // antes de 2021 casi nadie publicaba en SECOP II
-const MIN_CONTRATOS = 50; // solo para el texto; la regla está en pipeline/cargar_gold.py (MIN_CONTRATOS_COMPARABLE)
-const MUNICIPIOS = ["Apartadó", "Arboletes", "Carepa", "Chigorodó", "Murindó", "Mutatá", "Necoclí", "San Juan de Urabá", "San Pedro de Urabá", "Turbo", "Vigía del Fuerte"];
-
-const fmt = new Intl.NumberFormat("es-CO", {maximumFractionDigits: 0});
-const pct = (x) => `${fmt.format(x * 100)} %`;
-const millones = (x) => `$${fmt.format(x / 1e6)} millones`;
-const milMillones = (x) => `$${fmt.format(x / 1e9)} mil millones`;
-const fecha = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-CO", {day: "numeric", month: "long", year: "numeric"});
 const CORTE = fecha(meta.corte); // última fecha de firma en los datos
-
-// Nombres de entidades como vienen de SECOP (mayúsculas, sin tildes) -> legibles.
-const TILDES = {Alcaldia: "Alcaldía", Apartado: "Apartadó", Necocli: "Necoclí", Chigorodo: "Chigorodó", Murindo: "Murindó", Mutata: "Mutatá", Uraba: "Urabá", Institucion: "Institución", Recreacion: "Recreación", Personeria: "Personería", Corporacion: "Corporación", Asociacion: "Asociación", Ciudadania: "Ciudadanía", Direccion: "Dirección", Batallon: "Batallón", Jose: "José", Maria: "María", Florez: "Flórez", Narvaez: "Narváez", Antioqueno: "Antioqueño"};
-const SIGLAS = new Set(["ASOATRATO", "ASOMURA", "INPEC", "SENA", "CTAPT", "A.S.P.C"]);
-const PREPOSICIONES = new Set(["de", "del", "para", "y", "e"]);
-const ARTICULOS = new Set(["la", "las", "el", "los"]); // en minúscula solo después de preposición: "para el", pero "La Paz"
-function entidadLimpia(crudo) {
-  const t = crudo.replace(/\/+$/, "").trim();
-  const muni = t.match(/^(?:ALCALDIA MUNICIPIO DE|ALCALDIA MUNICIPAL|MUNICIPIO DE|DISTRITO DE)\s+(.+)$/i);
-  const base = muni ? `ALCALDIA DE ${muni[1]}` : t;
-  const palabras = base.split(/\s+/);
-  return palabras
-    .map((w, i) => {
-      if (SIGLAS.has(w)) return w;
-      const low = w.toLowerCase();
-      if (low === "no") return "No.";
-      if (i > 0 && PREPOSICIONES.has(low)) return low;
-      if (i > 0 && ARTICULOS.has(low) && PREPOSICIONES.has(palabras[i - 1].toLowerCase())) return low;
-      const cap = low.charAt(0).toUpperCase() + low.slice(1);
-      return TILDES[cap] ?? cap;
-    })
-    .join(" ");
-}
-const nombre = (c) => c.replace(/ De /g, " de ").replace(/Del /g, "del ").replace(/Uraba$/, "Urabá");
-const suma = (filas, campo) => filas.reduce((s, d) => s + (d[campo] ?? 0), 0);
-const lista = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : xs.join(""));
-// Si un municipio-año entra a las comparaciones lo decide el pipeline (columna comparable del gold).
-const comparable = (d) => d.comparable;
-const shareDirecto = (filas) => suma(filas, "valor_directo_sin_prestacion") / suma(filas, "valor_sin_prestacion");
-
-// Botones segmentados (año, gráfico/tabla). Devuelven un elemento con .value para Generators.input.
-function segmentos(opciones, inicial, etiqueta) {
-  const el = html`<div class="segmentos" role="group" aria-label=${etiqueta}>${opciones.map(
-    (o) => html`<button type="button" aria-pressed=${String(o === inicial)}>${o}</button>`
-  )}</div>`;
-  el.value = inicial;
-  el.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    el.value = opciones[[...el.children].indexOf(b)];
-    for (const x of el.children) x.setAttribute("aria-pressed", x === b);
-    el.dispatchEvent(new Event("input", {bubbles: true}));
-  });
-  return el;
-}
-
-// CSV para descargar: mismas cifras que se ven, con encabezados claros.
-function enlaceCSV(filas, archivo) {
-  const cols = Object.keys(filas[0] ?? {});
-  const celda = (v) => (typeof v === "string" && /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v ?? "");
-  const texto = [cols.join(","), ...filas.map((f) => cols.map((c) => celda(f[c])).join(","))].join("\n");
-  const url = URL.createObjectURL(new Blob(["﻿" + texto], {type: "text/csv;charset=utf-8"}));
-  return html`<a class="accion" href=${url} download=${archivo}><span class="ico ico-descarga" aria-hidden="true"></span>Descargar CSV</a>`;
-}
 
 const tituloShare = shareDirecto(directa.filter((d) => d.anio === ANIO_TITULAR));
 // Municipios donde lo directo pasó de dos terceras partes en el año del titular (para el texto de contexto).
@@ -133,7 +71,7 @@ function mapaUraba(anioMapa, ancho) {
   return svg.node();
 }
 
-const controlAnio = segmentos(ANIOS, ANIO_TITULAR, "Año");
+const controlAnio = segmentos(ANIOS, ANIO_TITULAR, "Año", "anio");
 const controlVista = segmentos(["Gráfico", "En el tiempo", "Tabla"], "Gráfico", "Vista de contratación directa");
 const controlVistaOf = segmentos(["Lista", "En el tiempo"], "Lista", "Vista de un solo oferente");
 
@@ -144,33 +82,7 @@ const serieOferente = ANIOS.map((a) => {
   const comp = oferente.filter((d) => d.anio === a && d.resultado !== "Dato inconsistente");
   return {anio: a, pct: comp.length ? comp.filter((d) => d.resultado === "Un solo oferente").length / comp.length : null, procesos: comp.length};
 });
-const URL_WEB = "https://brayanzambranodev.github.io/radar-secop-uraba/";
-const URL_CODIGO = "https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py";
 
-// Línea en el tiempo: el total en bermellón, los municipios en gris. Eje en %, 0 a 100.
-function lineaTiempo({total, municipios = [], ancho, etiquetaTotal}) {
-  return Plot.plot({
-    width: ancho,
-    height: 300,
-    marginLeft: 44,
-    marginRight: 70,
-    marginTop: 16,
-    style: {background: "transparent", color: "var(--ink-3)", fontSize: "12px"},
-    x: {domain: [ANIOS[0], ANIOS.at(-1)], tickFormat: (a) => (a === 2026 ? "2026*" : String(a)), ticks: ANIOS, label: null},
-    y: {domain: [0, 1], tickFormat: (v) => `${fmt.format(v * 100)} %`, ticks: 5, grid: true, label: null},
-    marks: [
-      Plot.line(municipios, {x: "anio", y: "pct", z: "municipio", stroke: "var(--line-2)", strokeWidth: 1.5}),
-      Plot.dot(municipios, {x: "anio", y: "pct", fill: "var(--line-2)", r: 2.5, tip: true, title: (d) => `${d.municipio}, ${d.anio}: ${pct(d.pct)}`}),
-      Plot.line(total.filter((d) => d.pct != null), {x: "anio", y: "pct", stroke: "var(--accent)", strokeWidth: 2.5}),
-      Plot.dot(total.filter((d) => d.pct != null), {x: "anio", y: "pct", fill: "var(--accent)", r: 4, tip: true, title: (d) => `${etiquetaTotal}, ${d.anio}: ${pct(d.pct)}`}),
-      Plot.text(total.filter((d) => d.pct != null).slice(-1), {x: "anio", y: "pct", text: () => etiquetaTotal, textAnchor: "start", dx: 9, fill: "var(--accent)", fontWeight: 600})
-    ]
-  });
-}
-
-function comoCitar(tema) {
-  return html`<p><strong>Cómo citar:</strong> Zambrano, B. (2026). <em>Radar SECOP Urabá: ${tema}</em>. Datos de SECOP II, Colombia Compra Eficiente. ${URL_WEB}</p>`;
-}
 ```
 
 ```js
@@ -217,15 +129,7 @@ const csvUnSolo = unSolo.map((d) => ({
 }));
 ```
 
-<header class="top">
-  <a class="marca" href="./"><svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="3" height="7"/><rect x="6.5" y="5" width="3" height="10"/><rect class="logo-alerta" x="12" y="1" width="3" height="14"/></svg>Radar SECOP Urabá</a>
-  <nav>
-    <a href="#directa">Contratación directa</a>
-    <a href="#oferente">Un solo oferente</a>
-    <a href="#metodo">Método</a>
-    <a class="boton" href="https://github.com/BrayanZambranoDev/radar-secop-uraba">Ver el código</a>
-  </nav>
-</header>
+<div>${encabezado("")}</div>
 
 <section class="hero">
   <div class="hero-texto">
@@ -318,6 +222,7 @@ display(
     <p><strong>Código:</strong> <a href="https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py">pipeline/cargar_gold.py</a>, tabla <code>contratacion_directa</code>.</p>
     ${comoCitar("contratación directa por municipio")}
   </details>
+  <a class="ver-mas" href="./contratacion-directa">Ver la página completa: por entidad, en el tiempo y método</a>
 </section>
 
 <section class="bloque" id="oferente">
@@ -357,6 +262,7 @@ display(
     <p><strong>Código:</strong> <a href="https://github.com/BrayanZambranoDev/radar-secop-uraba/blob/main/pipeline/cargar_gold.py">pipeline/cargar_gold.py</a>, tabla <code>un_solo_oferente</code>.</p>
     ${comoCitar("procesos con un solo oferente")}
   </details>
+  <a class="ver-mas" href="./un-solo-oferente">Ver la página completa: por municipio, por modalidad y método</a>
 </section>
 
 <section class="seccion" id="metodo">

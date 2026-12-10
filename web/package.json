@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "observable preview",
-    "build": "observable build && node -e \"require('fs').copyFileSync('src/og.png','dist/og.png')\"",
+    "build": "observable build && node copiar_estaticos.mjs",
     "clean": "rimraf src/.observablehq/cache"
   },
   "devDependencies": {
