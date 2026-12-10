@@ -9,7 +9,12 @@ from datetime import date, datetime, timedelta
 import duckdb
 import pytest
 
-from cargar_gold import CONSULTAS, CONSULTAS_PROCESOS, MIN_CONTRATOS_UMBRAL
+from cargar_gold import (
+    CONSULTAS,
+    CONSULTAS_PROCESOS,
+    MIN_CONTRATOS_COMPARABLE,
+    MIN_CONTRATOS_UMBRAL,
+)
 
 COLUMNAS = {
     "id_contrato": "VARCHAR",
@@ -85,10 +90,15 @@ def dos_contratos(dias_entre: int, **cambios) -> list[dict]:
     """Dos contratos de 6 millones del mismo proveedor: juntos (12) pasan el umbral (10)."""
     inicio = date(2025, 5, 1)
     return [
-        contrato(documento_proveedor="X", valor_del_contrato=6 * MILLON,
-                 fecha_de_firma=inicio, **cambios),
-        contrato(documento_proveedor="X", valor_del_contrato=6 * MILLON,
-                 fecha_de_firma=inicio + timedelta(days=dias_entre), **cambios),
+        contrato(
+            documento_proveedor="X", valor_del_contrato=6 * MILLON, fecha_de_firma=inicio, **cambios
+        ),
+        contrato(
+            documento_proveedor="X",
+            valor_del_contrato=6 * MILLON,
+            fecha_de_firma=inicio + timedelta(days=dias_entre),
+            **cambios,
+        ),
     ]
 
 
@@ -159,8 +169,11 @@ def test_directa_no_cuenta_prestacion_de_servicios():
     contratos = [
         contrato(modalidad_de_contratacion="Contratación directa", valor_del_contrato=30 * MILLON),
         contrato(valor_del_contrato=70 * MILLON),  # licitación
-        contrato(modalidad_de_contratacion="Contratación directa",
-                 tipo_de_contrato="Prestación de servicios", valor_del_contrato=1000 * MILLON),
+        contrato(
+            modalidad_de_contratacion="Contratación directa",
+            tipo_de_contrato="Prestación de servicios",
+            valor_del_contrato=1000 * MILLON,
+        ),
     ]
     (fila,) = correr("contratacion_directa", contratos)
 
@@ -297,3 +310,35 @@ def test_oferente_ignora_los_no_adjudicados():
 def test_oferente_clasifica_por_proveedores_unicos(oferentes, esperado):
     (fila,) = correr_procesos([proceso(proveedores_unicos_con=oferentes)])
     assert fila["resultado"] == esperado
+
+
+# ---------- Comparabilidad entre municipios ----------
+
+
+def grande(**cambios) -> list[dict]:
+    """50 contratos de 20 millones: 1.000 millones, justo en los mínimos para comparar."""
+    fila = contrato(valor_del_contrato=20 * MILLON, **cambios)
+    return [fila] * MIN_CONTRATOS_COMPARABLE
+
+
+def test_municipio_con_datos_suficientes_es_comparable():
+    (fila,) = correr("contratacion_directa", grande())
+
+    assert fila["comparable"] is True
+
+
+def test_pocos_contratos_no_es_comparable():
+    (fila,) = correr("contratacion_directa", grande()[:-1])
+
+    assert fila["comparable"] is False
+
+
+def test_regimen_especial_dominante_no_es_comparable():
+    # Caso Arboletes: todo por régimen especial da 0 % directo, pero no es competencia
+    (fila,) = correr(
+        "contratacion_directa",
+        grande(modalidad_de_contratacion="Contratación régimen especial"),
+    )
+
+    assert fila["pct_valor_directo"] == 0
+    assert fila["comparable"] is False

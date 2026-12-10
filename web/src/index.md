@@ -12,9 +12,7 @@ const uraba = FileAttachment("data/uraba_municipios.geojson").json(); // límite
 ```js
 const ANIO_TITULAR = 2025; // último año completo
 const ANIOS = [2021, 2022, 2023, 2024, 2025, 2026]; // antes de 2021 casi nadie publicaba en SECOP II
-const MIN_CONTRATOS = 50; // con menos, el porcentaje de un municipio no es comparable
-const MIN_VALOR = 1e9; // ni con menos de 1.000 millones sin prestación de servicios
-const MAX_REGIMEN = 0.5; // si la mitad o más va por régimen especial (tampoco competitivo), no se compara
+const MIN_CONTRATOS = 50; // solo para el texto; la regla está en pipeline/cargar_gold.py (MIN_CONTRATOS_COMPARABLE)
 const MUNICIPIOS = ["Apartadó", "Arboletes", "Carepa", "Chigorodó", "Murindó", "Mutatá", "Necoclí", "San Juan de Urabá", "San Pedro de Urabá", "Turbo", "Vigía del Fuerte"];
 
 const fmt = new Intl.NumberFormat("es-CO", {maximumFractionDigits: 0});
@@ -49,8 +47,8 @@ function entidadLimpia(crudo) {
 const nombre = (c) => c.replace(/ De /g, " de ").replace(/Del /g, "del ").replace(/Uraba$/, "Urabá");
 const suma = (filas, campo) => filas.reduce((s, d) => s + (d[campo] ?? 0), 0);
 const lista = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : xs.join(""));
-// Un municipio-año entra a las comparaciones solo si tiene datos suficientes y no está dominado por régimen especial.
-const comparable = (d) => d.contratos >= MIN_CONTRATOS && d.valor_sin_prestacion >= MIN_VALOR && (d.pct_valor_regimen_especial ?? 0) < MAX_REGIMEN;
+// Si un municipio-año entra a las comparaciones lo decide el pipeline (columna comparable del gold).
+const comparable = (d) => d.comparable;
 const shareDirecto = (filas) => suma(filas, "valor_directo_sin_prestacion") / suma(filas, "valor_sin_prestacion");
 
 // Botones segmentados (año, gráfico/tabla). Devuelven un elemento con .value para Generators.input.

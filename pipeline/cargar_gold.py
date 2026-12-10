@@ -21,6 +21,12 @@ ES_PRESTACION = "tipo_de_contrato = 'Prestación de servicios'"
 VENTANA_FRACCIONAMIENTO = "90 DAYS"
 # Con pocos contratos de mínima cuantía el umbral estimado no es confiable.
 MIN_CONTRATOS_UMBRAL = 10
+# Un municipio-año entra a las comparaciones de contratación directa solo si tiene
+# datos suficientes y no está dominado por régimen especial (que tampoco es competitivo:
+# con todo por ahí, el municipio saldría con 0 % directo sin que eso sea competencia).
+MIN_CONTRATOS_COMPARABLE = 50
+MIN_VALOR_COMPARABLE = 1_000_000_000  # sin prestación de servicios
+MAX_REGIMEN = 0.5
 # Contratos entre entidades públicas: no son fraccionamiento.
 ES_INTERADMINISTRATIVO = "regexp_matches(lower(c.objeto_del_contrato), 'inter[ -]?administrativ')"
 
@@ -86,7 +92,10 @@ CONSULTAS = {
                SUM(valor_del_contrato) FILTER (WHERE {ES_DIRECTA}) / NULLIF(valor_total, 0)
                    AS pct_valor_directo_con_prestacion,
                SUM(valor_del_contrato) FILTER (WHERE {ES_REGIMEN_ESPECIAL}) / NULLIF(valor_total, 0)
-                   AS pct_valor_regimen_especial
+                   AS pct_valor_regimen_especial,
+               (contratos >= {MIN_CONTRATOS_COMPARABLE}
+                AND COALESCE(valor_sin_prestacion, 0) >= {MIN_VALOR_COMPARABLE}
+                AND COALESCE(pct_valor_regimen_especial, 0) < {MAX_REGIMEN}) AS comparable
         FROM silver
         WHERE fecha_de_firma IS NOT NULL
         GROUP BY ciudad, anio
