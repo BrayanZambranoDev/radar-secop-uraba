@@ -1,0 +1,37 @@
+# Airflow local para orquestar el pipeline del Radar SECOP
+# Primero MySQL (en la carpeta de arriba):  docker compose up -d
+# Luego aquí:   docker compose up -d --build   (desde esta carpeta)
+# Se abre en:   http://localhost:8080
+# Se apaga con: docker compose down
+
+services:
+  airflow:
+    build:
+      context: ..                    # raíz del proyecto, para leer requirements.txt
+      dockerfile: airflow/Dockerfile # Airflow 3.1.0 + polars, duckdb, requests
+    image: radar-airflow
+    container_name: radar-airflow
+    # "standalone" levanta todo en un solo contenedor:
+    # scheduler, dag-processor, triggerer y la página web (api-server)
+    command: standalone
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"                # sin los DAG de ejemplo
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true" # sin login (solo local)
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: "America/Bogota"
+      MYSQL_HOST: mysql              # dentro de Docker, MySQL se llama por el nombre del servicio
+    ports:
+      - "127.0.0.1:8080:8080"     # solo desde este PC
+    volumes:
+      - ./dags:/opt/airflow/dags                  # los DAG se escriben aquí y Airflow los lee solo
+      - ../pipeline:/opt/airflow/radar/pipeline   # el código del radar
+      - ../datos:/opt/airflow/radar/datos         # bronze, silver y gold quedan en el PC
+      - ../logs:/opt/airflow/radar/logs
+      - ../.env:/opt/airflow/radar/.env:ro        # claves de MySQL, solo lectura
+    networks:
+      - radar
+
+# La misma red del compose de MySQL, para poder hablarle
+networks:
+  radar:
+    external: true
+    name: proyecto_secop_default

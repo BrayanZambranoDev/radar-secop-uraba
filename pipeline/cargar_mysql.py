@@ -15,6 +15,19 @@ def _texto_sql(valor: str) -> str:
     return "'" + valor.replace("'", "''") + "'"
 
 
+def _columnas_para_mysql(con: duckdb.DuckDBPyConnection, origen: str) -> str:
+    """Lista de columnas para el SELECT. MySQL no tiene listas: esas se vuelven texto con " | "."""
+    partes = []
+    descripcion = con.execute(f"DESCRIBE SELECT * FROM read_parquet({origen})").fetchall()
+    for nombre, tipo, *_ in descripcion:
+        columna = '"' + nombre.replace('"', '""') + '"'
+        if tipo.endswith("[]"):
+            partes.append(f"array_to_string({columna}, ' | ') AS {columna}")
+        else:
+            partes.append(columna)
+    return ", ".join(partes)
+
+
 def cargar_mysql() -> None:
     """Reemplaza cada tabla gold en MySQL (el gold se recalcula completo, no se agrega)."""
     leer_env()
@@ -36,7 +49,8 @@ def cargar_mysql() -> None:
         tabla = archivo.stem
         con.execute(f"DROP TABLE IF EXISTS radar.{tabla}")
         origen = _texto_sql(archivo.as_posix())
-        con.execute(f"CREATE TABLE radar.{tabla} AS SELECT * FROM read_parquet({origen})")
+        columnas = _columnas_para_mysql(con, origen)
+        con.execute(f"CREATE TABLE radar.{tabla} AS SELECT {columnas} FROM read_parquet({origen})")
         filas = con.execute(f"SELECT COUNT(*) FROM radar.{tabla}").fetchone()[0]
         log.info("MySQL: %s con %s filas", tabla, filas)
     con.close()
