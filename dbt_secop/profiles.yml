@@ -1,0 +1,7 @@
+secop:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: secop.duckdb
+      threads: 2

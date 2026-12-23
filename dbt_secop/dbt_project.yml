@@ -1,0 +1,25 @@
+name: secop
+version: "1.0.0"
+profile: secop
+
+model-paths: ["models"]
+
+models:
+  secop:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+    intermediate:
+      +materialized: view
+
+seeds:
+  secop:
+    nits_publicos:
+      +column_types:
+        nit: varchar
+
+vars:
+  # Entidades públicas de fuera de Urabá que no se delatan por NIT.
+  proveedor_publico: >-
+    instituto para el desarrollo de antioquia|\bidea\b|gobernaci|departamento de antioquia|\be\.?s\.?e\b|universidad de antioquia|empresas p[uú]blicas de|^municipio de|^alcald|asociaci[oó]n de municipios|empresa industrial y comercial|servicios p[uú]blicos del municipio|empresa social del estado|desarrollo urbano|cabildo|resguardo

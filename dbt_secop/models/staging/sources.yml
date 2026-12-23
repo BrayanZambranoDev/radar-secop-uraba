@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: silver
+    description: Parquet limpios que deja el pipeline de Python.
+    meta:
+      external_location: "../datos/silver/{name}.parquet"
+    tables:
+      - name: contratos

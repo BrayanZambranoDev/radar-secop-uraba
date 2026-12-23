@@ -1,0 +1,4 @@
+secop.duckdb
+target/
+logs/
+.user.yml
